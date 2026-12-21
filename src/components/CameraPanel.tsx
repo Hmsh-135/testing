@@ -54,7 +54,7 @@ export function CameraPanel({ onEvent }: { onEvent: (e: IntegrityEvent) => void 
 
   return (
     <section className="rounded-2xl border border-line bg-white p-3" aria-label="Camera self-view">
-      <div className="overflow-hidden rounded-xl bg-navy" style={{ aspectRatio: '4 / 3' }}>
+      <div className="overflow-hidden rounded-xl" style={{ aspectRatio: '4 / 3', background: 'var(--night)' }}>
         <video ref={video} muted playsInline autoPlay className="h-full w-full object-cover" style={{ transform: 'scaleX(-1)' }} aria-label="Your camera preview" />
       </div>
       <p className="mt-2 text-sm font-medium text-ink" role="status">{label}</p>

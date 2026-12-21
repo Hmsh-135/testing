@@ -18,6 +18,7 @@ import {
   formatDate,
 } from '../components/kit';
 import { fieldErrors, otpSchema, phoneSchema } from '../../lib/validation';
+import { LocationFields } from '../../components/LocationFields';
 import {
   organizationProfileSchema,
   validateDocumentFile,
@@ -213,6 +214,7 @@ function CreateOrganization({
     registrationNumber: '',
     taxId: '',
     hqCity: '',
+    hqState: '',
     hqCountry: '',
   });
 
@@ -341,6 +343,16 @@ function CreateOrganization({
       setMessage(res.message);
       return;
     }
+    // The registration RPC records the head office city and country; the state is
+    // added to that head-office row here. A failure only leaves the state blank,
+    // which can be filled in later under Company profile → Locations.
+    if (supabase && res.data && form.hqState.trim() && form.hqCity.trim() && form.hqCountry.trim()) {
+      await supabase
+        .from('organization_locations')
+        .update({ region: form.hqState.trim() })
+        .eq('org_id', res.data)
+        .eq('is_headquarters', true);
+    }
     await onCreated();
   }
 
@@ -458,25 +470,15 @@ function CreateOrganization({
               onChange={(e) => set('contactEmail', e.target.value)}
             />
           </FormRow>
-          <FormRow label="Head office city" htmlFor="org-city">
-            <input
-              id="org-city"
-              className="input"
-              value={form.hqCity}
-              onChange={(e) => set('hqCity', e.target.value)}
-              autoComplete="address-level2"
-            />
-          </FormRow>
-          <FormRow label="Country" htmlFor="org-country">
-            <input
-              id="org-country"
-              className="input"
-              value={form.hqCountry}
-              onChange={(e) => set('hqCountry', e.target.value)}
-              autoComplete="country-name"
-            />
-          </FormRow>
         </FormGrid>
+        <fieldset className="min-w-0">
+          <legend className="mb-2 text-sm font-semibold text-ink">Head office</legend>
+          <LocationFields
+            idPrefix="org-hq"
+            value={{ country: form.hqCountry, state: form.hqState, city: form.hqCity }}
+            onChange={(v) => setForm((f) => ({ ...f, hqCountry: v.country, hqState: v.state, hqCity: v.city }))}
+          />
+        </fieldset>
 
         <div className="rounded-xl border border-line bg-mist p-4">
           <p className="row text-sm font-semibold">

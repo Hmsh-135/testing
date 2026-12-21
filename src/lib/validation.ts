@@ -26,6 +26,9 @@ export const phoneSchema = z
 
 export const otpSchema = z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code.');
 
+/** Email codes: Supabase Auth sends 6 digits by default (configurable up to 10). */
+export const emailOtpSchema = z.string().trim().regex(/^\d{6,10}$/, 'Enter the code from the email (digits only).');
+
 export const signUpSchema = z.object({ email: emailSchema, password: passwordSchema });
 
 export const studentProfileSchema = z.object({

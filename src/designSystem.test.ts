@@ -55,9 +55,14 @@ describe('Trust Violet Pro design tokens', () => {
   it('puts component classes in a cascade layer so Tailwind utilities (md:hidden …) win', () => {
     expect(css).toMatch(/@layer components \{\s*\/\* --- Buttons/);
   });
-  it('enforces light-only theme with no dark mode rules', () => {
+  it('is light by default, with a dark theme switched by data-theme (no class toggles)', () => {
     expect(css).toContain('color-scheme: light;');
-    expect(css).not.toContain('.dark');
+    expect(css).toContain(':root[data-theme="dark"] {');
+    expect(css).toContain('color-scheme: dark;');
+    expect(css).not.toMatch(/\.dark\b/);
+    // Brand gradient and the PDF violet stay identical in both themes.
+    const dark = css.slice(css.indexOf(':root[data-theme="dark"] {'));
+    expect(dark).not.toContain('--brand-gradient:');
   });
 });
 

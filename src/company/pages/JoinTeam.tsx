@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthProvider';
 import { Logo } from '../../components/Logo';
+import { CONTACT } from '../../components/SiteFooter';
 import { useRpcAction } from '../useRpc';
 import { Card, Flash, Loading } from '../components/kit';
 
@@ -62,15 +63,17 @@ export default function JoinTeam() {
           ) : !session ? (
             <div className="stack-sm">
               <p className="text-sm">
-                Sign in with the work account this invitation was sent to, then open the link again.
+                Sign in with the company login this invitation was sent to; you will come straight back here.
+                Company logins are created by the Hiriza team. If you do not have one yet, ask whoever
+                invited you or contact Hiriza.
               </p>
               <div className="row">
-                <Link className="btn-primary btn-sm" to={`/login?next=${encodeURIComponent(`/company/join?token=${token}`)}`}>
+                <Link className="btn-primary btn-sm" to={`/work/login?next=${encodeURIComponent(`/company/join?token=${token}`)}`}>
                   Log in
                 </Link>
-                <Link className="btn-secondary btn-sm" to="/get-started?kind=work">
-                  Create a work account
-                </Link>
+                <a className="btn-secondary btn-sm" href={`mailto:${CONTACT.email}`}>
+                  Contact Hiriza
+                </a>
               </div>
             </div>
           ) : message ? (

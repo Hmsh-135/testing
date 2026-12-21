@@ -23,7 +23,11 @@ import {
   formatPlace,
 } from '../components/kit';
 import { fieldErrors } from '../../lib/validation';
-import { deadlineIsPublishable, jobDraftSchema, parseAdditionalLocations, parseSkills } from '../../lib/companyValidation';
+import { deadlineIsPublishable, jobDraftSchema, parseSkills } from '../../lib/companyValidation';
+import { LocationFields } from '../../components/LocationFields';
+
+interface ExtraLocation { country: string; state: string; city: string; area: string }
+const MAX_EXTRA_LOCATIONS = 10;
 import {
   EDUCATION_LEVEL_LABEL,
   JOB_CATEGORY_LABEL,
@@ -65,7 +69,7 @@ const EMPTY = {
   locationCity: '',
   locationState: '',
   locationArea: '',
-  additionalLocationsText: '',
+  additionalLocations: [] as ExtraLocation[],
   locationCountry: '',
   minExperienceYears: '',
   maxExperienceYears: '',
@@ -170,7 +174,7 @@ export default function JobEditor() {
       locationCity: j.location_city ?? '',
       locationState: j.location_state ?? '',
       locationArea: j.location_area ?? '',
-      additionalLocationsText: (j.additional_locations ?? []).map((loc) => [loc.city, loc.state ?? '', loc.area ?? '', loc.country].join(', ')).join('\n'),
+      additionalLocations: (j.additional_locations ?? []).map((loc) => ({ city: loc.city ?? '', state: loc.state ?? '', area: loc.area ?? '', country: loc.country ?? '' })),
       locationCountry: j.location_country ?? '',
       minExperienceYears: j.min_experience_years?.toString() ?? '',
       maxExperienceYears: j.max_experience_years?.toString() ?? '',
@@ -249,7 +253,7 @@ export default function JobEditor() {
       locationCity: form.locationCity,
       locationState: form.locationState,
       locationArea: form.locationArea,
-      additionalLocations: parseAdditionalLocations(form.additionalLocationsText),
+      additionalLocations: extraLocationsPayload(form.additionalLocations),
       locationCountry: form.locationCountry,
       minExperienceYears: form.minExperienceYears === '' ? null : Number(form.minExperienceYears),
       maxExperienceYears: form.maxExperienceYears === '' ? null : Number(form.maxExperienceYears),
@@ -274,7 +278,7 @@ export default function JobEditor() {
     try {
       payload = toPayload();
     } catch (error) {
-      setErrors({ additionalLocationsText: error instanceof Error ? error.message : 'Check the additional location format.' });
+      setErrors({ additionalLocations: error instanceof Error ? error.message : 'Check the additional locations.' });
       setTab('details');
       setFlash({ tone: 'error', text: 'Check the highlighted fields.' });
       return null;
@@ -588,31 +592,15 @@ export default function JobEditor() {
                   ))}
                 </select>
               </FormRow>
-              <FormRow
-                label="City"
-                htmlFor="j-city"
-                error={errors.locationCity}
-                required={form.workArrangement !== 'remote'}
-              >
-                <input
-                  id="j-city"
-                  className="input"
-                  value={form.locationCity}
-                  onChange={(e) => set('locationCity', e.target.value)}
+              <div className="min-w-0 sm:col-span-2">
+                <LocationFields
+                  idPrefix="j"
+                  value={{ country: form.locationCountry, state: form.locationState, city: form.locationCity }}
+                  required={{ city: form.workArrangement !== 'remote' }}
+                  errors={{ country: errors.locationCountry, state: errors.locationState, city: errors.locationCity }}
+                  onChange={(v) => setForm((f) => ({ ...f, locationCountry: v.country, locationState: v.state, locationCity: v.city }))}
                 />
-              </FormRow>
-              <FormRow label="Country" htmlFor="j-country" error={errors.locationCountry}>
-                <input
-                  id="j-country"
-                  className="input"
-                  value={form.locationCountry}
-                  onChange={(e) => set('locationCountry', e.target.value)}
-                />
-              </FormRow>
-              <FormRow label="State / region" htmlFor="j-state" error={errors.locationState}>
-                <input id="j-state" className="input" value={form.locationState}
-                  onChange={(e) => set('locationState', e.target.value)} />
-              </FormRow>
+              </div>
               <FormRow label="Area / locality" htmlFor="j-area" error={errors.locationArea}>
                 <input id="j-area" className="input" value={form.locationArea}
                   onChange={(e) => set('locationArea', e.target.value)} />
@@ -631,12 +619,62 @@ export default function JobEditor() {
                   ))}
                 </select>
               </FormRow>
-              <FormRow label="Additional locations" htmlFor="j-additional-locations" error={errors.additionalLocationsText}
-                hint='Optional. One per line: City, State/Region, Area, Country. Maximum 10.'>
-                <textarea id="j-additional-locations" className="input" rows={3}
-                  value={form.additionalLocationsText}
-                  onChange={(e) => set('additionalLocationsText', e.target.value)} />
-              </FormRow>
+              <fieldset className="min-w-0 sm:col-span-2">
+                <legend className="text-sm font-semibold text-ink">
+                  Additional locations <span className="font-normal text-muted">(optional, up to {MAX_EXTRA_LOCATIONS})</span>
+                </legend>
+                {form.additionalLocations.length > 0 && (
+                  <ol className="mt-3 grid gap-3">
+                    {form.additionalLocations.map((loc, i) => (
+                      <li key={i} className="extra-location">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-xs font-semibold uppercase tracking-wide text-muted">Location {i + 2}</span>
+                          <button
+                            type="button"
+                            className="btn-quiet btn-sm"
+                            aria-label={`Remove location ${i + 2}`}
+                            onClick={() => setForm((f) => ({ ...f, additionalLocations: f.additionalLocations.filter((_, k) => k !== i) }))}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        <div className="mt-2">
+                          <LocationFields
+                            idPrefix={`j-extra-${i}`}
+                            value={loc}
+                            required={{ country: true, city: true }}
+                            onChange={(v) => setForm((f) => ({ ...f, additionalLocations: f.additionalLocations.map((x, k) => (k === i ? { ...x, ...v } : x)) }))}
+                          />
+                        </div>
+                        <div className="mt-3">
+                          <label htmlFor={`j-extra-${i}-area`} className="mb-1.5 block text-sm font-medium text-ink">
+                            Area / locality <span className="font-normal text-muted">(optional)</span>
+                          </label>
+                          <input
+                            id={`j-extra-${i}-area`}
+                            className="input"
+                            maxLength={120}
+                            value={loc.area}
+                            onChange={(e) => setForm((f) => ({ ...f, additionalLocations: f.additionalLocations.map((x, k) => (k === i ? { ...x, area: e.target.value } : x)) }))}
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                {errors.additionalLocations && (
+                  <p className="mt-2 text-xs font-medium text-danger" role="alert">{errors.additionalLocations}</p>
+                )}
+                {form.additionalLocations.length < MAX_EXTRA_LOCATIONS && (
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm mt-3"
+                    onClick={() => setForm((f) => ({ ...f, additionalLocations: [...f.additionalLocations, { country: f.locationCountry, state: '', city: '', area: '' }] }))}
+                  >
+                    Add another location
+                  </button>
+                )}
+              </fieldset>
               <FormRow
                 label="Minimum years of experience"
                 htmlFor="j-minexp"
@@ -1184,9 +1222,9 @@ function CandidatePreview({
           {pay && <span className="font-semibold text-ink">{pay}</span>}
         </p>
 
-        {form.additionalLocationsText.trim() && (
+        {form.additionalLocations.some((l) => l.city.trim() || l.country.trim()) && (
           <div className="mt-3 text-sm text-muted">
-            <strong>Other locations:</strong> {form.additionalLocationsText.split(/\r?\n/).map((v) => v.trim()).filter(Boolean).join('; ')}
+            <strong>Other locations:</strong> {form.additionalLocations.map((l) => [l.area, l.city, l.state, l.country].map((x) => x.trim()).filter(Boolean).join(', ')).filter(Boolean).join('; ')}
           </div>
         )}
 
@@ -1242,4 +1280,14 @@ function Section({ title, body }: { title: string; body: string }) {
       <div className="mt-1 text-muted"><SafeMarkdown text={body} /></div>
     </section>
   );
+}
+
+/** Additional locations for the API: blank rows dropped; a started row needs a city and a country. */
+function extraLocationsPayload(rows: ExtraLocation[]) {
+  const started = rows.filter((r) => r.city.trim() || r.state.trim() || r.area.trim() || r.country.trim());
+  if (started.length > MAX_EXTRA_LOCATIONS) throw new Error(`Add at most ${MAX_EXTRA_LOCATIONS} additional locations.`);
+  return started.map((r, i) => {
+    if (!r.city.trim() || !r.country.trim()) throw new Error(`Location ${i + 2} needs a city and a country.`);
+    return { city: r.city.trim().slice(0, 120), state: r.state.trim() || null, area: r.area.trim() || null, country: r.country.trim().slice(0, 120) };
+  });
 }

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Coin } from '../../components/fx/Coin';
 import { RollingNumber, useVelocityTilt } from '../../components/motion';
-import { LogoMark } from '../../components/Logo';
+import { Logo } from '../../components/Logo';
 
 export type StageScene = 'candidate' | 'employer' | 'admin';
 
@@ -47,8 +47,7 @@ export function AuthStage({ scene }: { scene: StageScene }) {
     <section className="auth2-stage" aria-label="About Hiriza">
       <div className="auth2-stage-floor" aria-hidden="true" />
       <Link to="/" className="auth2-brand" aria-label="Hiriza home">
-        <LogoMark size={34} />
-        <span>Hiriza</span>
+        <Logo tone="dark" />
       </Link>
 
       <div className="auth2-stage-copy" key={scene}>

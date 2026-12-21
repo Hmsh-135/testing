@@ -32,6 +32,7 @@ import AdminCompanies from './pages/admin/AdminCompanies';
 import AdminJobs from './pages/admin/AdminJobs';
 import AdminSettings from './pages/admin/AdminSettings';
 import AdminQuestionBank from './pages/admin/AdminQuestionBank';
+import AdminCareerTracks from './pages/admin/AdminCareerTracks';
 import AdminApiKeys from './pages/admin/AdminApiKeys';
 import AdminAiInterviews from './pages/admin/AdminAiInterviews';
 import AdminHuman from './pages/admin/AdminHuman';
@@ -66,7 +67,8 @@ export default function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/get-started" element={<AuthPage mode="signup" />} />
-        <Route path="/admin/login" element={<AuthPage mode="login" fixedRole="admin" />} />
+        <Route path="/work/login" element={<AuthPage mode="login" audience="work" />} />
+        <Route path="/admin/login" element={<AuthPage mode="login" audience="admin" />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/professional-access" element={<ProfessionalAccess />} />
@@ -140,7 +142,7 @@ export default function App() {
         <Route
           path="/interviewer"
           element={
-            <RequireRole allow="interviewer">
+            <RequireRole allow="interviewer" loginPath="/work/login">
               <PlannedDashboard
                 roleLabel="Interviewer"
                 title="Interviewer dashboard"
@@ -154,7 +156,7 @@ export default function App() {
         <Route
           path="/startup"
           element={
-            <RequireRole allow="startup">
+            <RequireRole allow="startup" loginPath="/work/login">
               <PlannedDashboard
                 roleLabel="Startup"
                 title="Startup dashboard"
@@ -173,6 +175,7 @@ export default function App() {
           <Route path="companies" element={<AdminCompanies />} />
           <Route path="jobs" element={<AdminJobs />} />
           <Route path="settings" element={<AdminSettings />} />
+          <Route path="career-tracks" element={<AdminCareerTracks />} />
           <Route path="question-bank" element={<AdminQuestionBank />} />
           <Route path="api-keys" element={<AdminApiKeys />} />
           <Route path="ai-interviews" element={<AdminAiInterviews />} />

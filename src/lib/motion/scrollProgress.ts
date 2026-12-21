@@ -23,6 +23,8 @@ export function progressFor(mode: ProgressMode, top: number, height: number, vie
 
 interface Entry {
   el: HTMLElement;
+  /** Where the CSS variable is written; null when only onChange is wanted. */
+  target: HTMLElement | null;
   mode: ProgressMode;
   name: string;
   last: number;
@@ -49,7 +51,9 @@ function measure(time: number) {
     const p = Math.round(progressFor(e.mode, r.top, r.height, vh) * 1000) / 1000;
     if (p !== e.last) {
       e.last = p;
-      e.el.style.setProperty(e.name, String(p));
+      // Writing a custom property restyles the whole subtree under the target, so it is
+      // written only where the stylesheet reads it (or not at all).
+      e.target?.style.setProperty(e.name, String(p));
       e.onChange?.(p);
     }
   }
@@ -77,19 +81,34 @@ export function scrollVelocity(): number {
 
 export function useScrollProgress(
   ref: RefObject<HTMLElement | null>,
-  { mode = 'pass', name = '--p', onChange }: { mode?: ProgressMode; name?: string; onChange?: (p: number) => void } = {},
+  {
+    mode = 'pass',
+    name = '--p',
+    onChange,
+    target,
+    writeVar = true,
+  }: {
+    mode?: ProgressMode;
+    name?: string;
+    onChange?: (p: number) => void;
+    /** Element that receives the CSS variable; defaults to the measured element. */
+    target?: RefObject<HTMLElement | null>;
+    /** Set false when the stylesheet does not use the variable (saves a subtree restyle per frame). */
+    writeVar?: boolean;
+  } = {},
 ) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const entry: Entry = { el, mode, name, last: -1, onChange };
+    const out = writeVar ? (target?.current ?? el) : null;
+    const entry: Entry = { el, target: out, mode, name, last: -1, onChange };
     entries.add(entry);
     listen();
     schedule();
     return () => {
       entries.delete(entry);
-      el.style.removeProperty(name);
+      out?.style.removeProperty(name);
       unlisten();
     };
-  }, [ref, mode, name, onChange]);
+  }, [ref, target, writeVar, mode, name, onChange]);
 }

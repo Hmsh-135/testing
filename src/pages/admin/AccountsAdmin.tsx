@@ -7,13 +7,18 @@ import { generatePassword } from '../../lib/password';
 import { validateNewAccount, CREATABLE_ROLES } from '../../../supabase/functions/_shared/accountRules.ts';
 
 const ROLE_LABEL: Record<string, string> = { interviewer: 'Interviewer', company: 'Company', startup: 'Startup', admin: 'Administrator' };
+const WORK_LOGIN_PATH = '/work/login';
 
-interface Created { email: string; password: string; role: string }
+interface Created { email: string; password: string; role: string; organizationName: string | null }
 interface AccountRow { user_id: string; email: string | null; full_name: string | null; role: string; account_status: string; created_at: string }
 
 export function CreateAccountPanel({ onCreated }: { onCreated: () => void }) {
   const [role, setRole] = useState<string>('company');
   const [fullName, setFullName] = useState('');
+  const [organizationName, setOrganizationName] = useState('');
+  const [designation, setDesignation] = useState('');
+  const [phone, setPhone] = useState('');
+  const isCompany = role === 'company';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState(() => generatePassword());
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -26,7 +31,7 @@ export function CreateAccountPanel({ onCreated }: { onCreated: () => void }) {
     e.preventDefault();
     if (!supabase) return;
     setMessage(null); setCreated(null); setCopied(false);
-    const checked = validateNewAccount({ email, fullName, role, password });
+    const checked = validateNewAccount({ email, fullName, role, password, organizationName, designation, phone });
     if (!checked.ok) { setErrors(checked.errors); return; }
     setErrors({});
     setBusy(true);
@@ -49,23 +54,32 @@ export function CreateAccountPanel({ onCreated }: { onCreated: () => void }) {
       setMessage(text);
       return;
     }
-    setCreated({ email: checked.value.email, password: checked.value.password, role: checked.value.role });
-    setFullName(''); setEmail(''); setPassword(generatePassword());
+    setCreated({ email: checked.value.email, password: checked.value.password, role: checked.value.role, organizationName: checked.value.organizationName });
+    setFullName(''); setEmail(''); setOrganizationName(''); setDesignation(''); setPhone(''); setPassword(generatePassword());
     onCreated();
   }
 
   async function copy() {
     if (!created) return;
     try {
-      await navigator.clipboard.writeText(`Hiriza login\nEmail: ${created.email}\nTemporary password: ${created.password}\nAccount type: ${ROLE_LABEL[created.role]}`);
+      await navigator.clipboard.writeText(
+        `Your Hiriza ${ROLE_LABEL[created.role].toLowerCase()} login\n` +
+        `Log in at: ${window.location.origin}${WORK_LOGIN_PATH}\n` +
+        `Email: ${created.email}\nTemporary password: ${created.password}\n` +
+        (created.role === 'company' ? 'After logging in, register your organization and submit it for verification.\n' : '') +
+        'Please change your password after your first login.',
+      );
       setCopied(true);
     } catch { setCopied(false); }
   }
 
   return (
     <section aria-labelledby="create-account" className="rounded-2xl border border-line bg-white p-6">
-      <h2 id="create-account" className="text-xl font-bold">Create an interviewer, company, or startup account</h2>
-      <p className="mt-1 text-sm text-muted">These accounts can’t sign themselves up. You create the login, then share the email and password with them.</p>
+      <h2 id="create-account" className="text-xl font-bold">Create a company, interviewer, or startup login</h2>
+      <p className="mt-1 text-sm text-muted">
+        Only students can sign themselves up. You create every other login here, then share the email and password with the person.
+        They sign in on the company &amp; interviewer login page.
+      </p>
 
       <form onSubmit={submit} className="mt-5 grid gap-4" noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -74,10 +88,23 @@ export function CreateAccountPanel({ onCreated }: { onCreated: () => void }) {
               {CREATABLE_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
             </select>
           </Field>
-          <Field label={role === 'interviewer' ? 'Full name' : 'Organization name'} htmlFor="ca-name" error={errors.fullName}>
-            <input id="ca-name" className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+          <Field label={isCompany ? 'Contact person’s full name' : role === 'interviewer' ? 'Full name' : 'Name'} htmlFor="ca-name" error={errors.fullName}>
+            <input id="ca-name" className="input" autoComplete="off" value={fullName} onChange={(e) => setFullName(e.target.value)} />
           </Field>
         </div>
+        {isCompany && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Organization name" htmlFor="ca-org" error={errors.organizationName} hint="They confirm the full company details when they register it.">
+              <input id="ca-org" className="input" autoComplete="off" value={organizationName} onChange={(e) => setOrganizationName(e.target.value)} />
+            </Field>
+            <Field label="Their job title" htmlFor="ca-title" error={errors.designation}>
+              <input id="ca-title" className="input" autoComplete="off" placeholder="Talent Partner" value={designation} onChange={(e) => setDesignation(e.target.value)} />
+            </Field>
+            <Field label="Mobile number" htmlFor="ca-phone" error={errors.phone} hint="With country code, e.g. +916353079269. Recorded as verified, so they skip the SMS step.">
+              <input id="ca-phone" type="tel" inputMode="tel" className="input" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} />
+            </Field>
+          </div>
+        )}
         <Field label="Login email" htmlFor="ca-email" error={errors.email} hint="They will log in with this email.">
           <input id="ca-email" type="email" autoComplete="off" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
@@ -96,9 +123,11 @@ export function CreateAccountPanel({ onCreated }: { onCreated: () => void }) {
         <div className="mt-5 rounded-xl border border-success/40 bg-success-100 p-4 text-sm">
           <p className="font-semibold text-navy">Account created. Share these details with the user now.</p>
           <dl className="mt-3 space-y-1">
-            <div className="flex gap-2"><dt className="w-40 text-muted">Account type</dt><dd>{ROLE_LABEL[created.role]}</dd></div>
-            <div className="flex gap-2"><dt className="w-40 text-muted">Login email</dt><dd className="font-mono">{created.email}</dd></div>
-            <div className="flex gap-2"><dt className="w-40 text-muted">Temporary password</dt><dd className="font-mono">{created.password}</dd></div>
+            <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2"><dt className="text-muted sm:w-40 sm:flex-none">Account type</dt><dd>{ROLE_LABEL[created.role]}</dd></div>
+            {created.organizationName && <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2"><dt className="text-muted sm:w-40 sm:flex-none">Organization</dt><dd>{created.organizationName}</dd></div>}
+            <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2"><dt className="text-muted sm:w-40 sm:flex-none">Log in at</dt><dd className="break-all font-mono">{window.location.origin}{WORK_LOGIN_PATH}</dd></div>
+            <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2"><dt className="text-muted sm:w-40 sm:flex-none">Login email</dt><dd className="font-mono">{created.email}</dd></div>
+            <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-2"><dt className="text-muted sm:w-40 sm:flex-none">Temporary password</dt><dd className="font-mono">{created.password}</dd></div>
           </dl>
           <p className="mt-3 text-muted">This password is shown only here and can’t be looked up later. Send it through a private channel and ask them to change it after their first login.</p>
           <div className="mt-3 flex items-center gap-3">

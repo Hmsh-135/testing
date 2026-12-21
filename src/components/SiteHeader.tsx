@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { ThemeToggle } from './ThemeToggle';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { jobSearchTarget } from '../pages/landing/Hero';
@@ -45,6 +46,7 @@ export function SiteHeader({ minimal = false }: { minimal?: boolean }) {
         )}
         <div className="flex items-center gap-2">
           {!minimal && <HeaderSearch />}
+          <ThemeToggle />
           {!minimal && (
             <div className="hidden items-center gap-3 md:flex">
               <Link to="/login" className="link px-2 text-sm">Log in</Link>

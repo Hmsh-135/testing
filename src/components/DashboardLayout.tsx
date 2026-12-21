@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ThemeToggle } from './ThemeToggle';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { Logo } from './Logo';
@@ -12,6 +13,7 @@ export function DashboardLayout({ roleLabel, children }: { roleLabel: string; ch
           <Link to="/" aria-label="Hiriza home"><Logo /></Link>
           <div className="flex items-center gap-4 text-sm">
             <span className="hidden text-muted sm:inline">{roleLabel}{session?.user.email ? `: ${session.user.email}` : ''}</span>
+            <ThemeToggle />
             <button className="btn-secondary" onClick={() => void signOut()}>Sign out</button>
           </div>
         </div>

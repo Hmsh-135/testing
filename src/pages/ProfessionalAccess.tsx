@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
 import { SiteHeader } from '../components/SiteHeader';
 import { PageShell } from '../components/ui';
+import { CONTACT } from '../components/SiteFooter';
 
 /**
- * Explains how each kind of professional account is created, now that employers
- * register themselves rather than waiting for an administrator.
+ * How professional (non-student) accounts work. Only students sign themselves up;
+ * every company, startup and interviewer login is created by the Hiriza team.
  */
 export default function ProfessionalAccess() {
   return (
@@ -12,37 +13,38 @@ export default function ProfessionalAccess() {
       <SiteHeader minimal />
       <PageShell
         title="Employer and interviewer access"
-        intro="Employers create their own work account and then verify their business. Interviewer and startup logins are still created by the Hiriza administrator."
+        intro="Only students and job seekers create their own accounts. Company, startup and interviewer logins are created by the Hiriza team, who send you a login email and a temporary password."
       >
         <section>
           <h2 className="font-display text-xl font-bold">Hiring on Hiriza</h2>
           <ol className="mt-4 space-y-5 text-ink">
             <li>
-              <strong className="font-semibold">Create a work account</strong> with your email address (Gmail is supported).
-              Choose "Employer" when you sign up.
+              <strong className="font-semibold">Ask the Hiriza team for a company login.</strong> Write to{' '}
+              <a className="ulink" href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a> or call{' '}
+              <a className="ulink whitespace-nowrap" href={CONTACT.phoneHref}>{CONTACT.phoneDisplay}</a>. We create the
+              login and send you the email address and a temporary password.
             </li>
             <li>
-              <strong className="font-semibold">Set up your organization</strong> and add your
-              business registration number, website and a business document.
+              <strong className="font-semibold">Log in and set up your organization</strong> on the company &amp;
+              interviewer login page. Add your business registration number, website and a business document.
             </li>
             <li>
-              <strong className="font-semibold">We verify your business.</strong> A Hiriza
-              administrator reviews what you submitted. Confirming your email address does not grant
-              company access on its own: approval does.
+              <strong className="font-semibold">We verify your business.</strong> A Hiriza administrator reviews what
+              you submitted. Having a login does not grant company access on its own: approval does.
             </li>
             <li>
-              <strong className="font-semibold">Start hiring.</strong> Once approved you can publish
-              vacancies, review applicants, search consenting candidates and run interviews, and
-              invite your colleagues with the right role each.
+              <strong className="font-semibold">Start hiring.</strong> Once approved you can publish vacancies, review
+              applicants, search consenting candidates and run interviews, and invite your colleagues with the right
+              role each.
             </li>
           </ol>
           <div className="row mt-6">
-            <Link to="/get-started?kind=work" className="btn-primary btn-sm">
-              Create a work account
+            <Link to="/work/login" className="btn-primary btn-sm">
+              Company &amp; interviewer login
             </Link>
-            <Link to="/login" className="btn-secondary btn-sm">
-              Log in
-            </Link>
+            <a href={`mailto:${CONTACT.email}`} className="btn-secondary btn-sm">
+              Request a login
+            </a>
           </div>
         </section>
 
@@ -57,14 +59,19 @@ export default function ProfessionalAccess() {
 
         <p className="alert alert-warning mt-8">
           If your company already has a Hiriza organization, ask an owner or company admin to invite
-          you instead of creating a second one. Their invitation is tied to the email address you use for your account.
+          you instead of requesting a second one. Their invitation is tied to your login email address.
         </p>
 
         <p className="mt-8 text-sm text-muted">
-          Have your login?{' '}
+          A student or job seeker?{' '}
+          <Link to="/get-started" className="ulink font-medium text-brand">
+            Create your account
+          </Link>{' '}
+          or{' '}
           <Link to="/login" className="ulink font-medium text-brand">
-            Log in
+            log in
           </Link>
+          .
         </p>
       </PageShell>
     </>

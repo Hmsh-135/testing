@@ -77,7 +77,7 @@ export function RequireWorkAccount({ children }: { children: ReactNode }) {
     );
   }
   if (loading) return <Loading what="Loading your account…" />;
-  if (!session) return <Navigate to="/login" replace />;
+  if (!session) return <Navigate to="/work/login" replace />;
   if (status === 'suspended' || status === 'deactivated') return <SuspendedNotice />;
 
   if (role !== 'company') {

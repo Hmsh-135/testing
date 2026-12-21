@@ -8,11 +8,10 @@ import { CareerTracks } from './landing/CareerTracks';
 import { Audiences } from './landing/Audiences';
 import { Faq } from './landing/Faq';
 import { BackToTop } from '../company/components/kit';
-import { SkillRibbon } from './landing/SkillRibbon';
 import { Coin } from '../components/fx/Coin';
 
 /**
- * Public landing page: 3D hero, skills ribbon, latest openings, pinned journey,
+ * Public landing page: 3D hero, latest openings, pinned journey,
  * track gallery, audiences, questions and the closing call to action.
  */
 export default function Landing() {
@@ -21,7 +20,6 @@ export default function Landing() {
       <SiteHeader />
       <main id="main" tabIndex={-1} className="landing">
         <Hero />
-        <SkillRibbon />
         <LatestJobs />
         <HowItWorks />
         <CareerTracks />

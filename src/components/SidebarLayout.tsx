@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { ThemeToggle } from './ThemeToggle';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import type { NavItem } from '../config/nav';
 import { useAuth } from '../auth/AuthProvider';
@@ -93,8 +94,9 @@ export function SidebarLayout({ nav, header, roleLabel }: Props) {
       <Link to="/" aria-label="Hiriza home" className="mb-4 hidden lg:block"><Logo /></Link>
       <div>{header}</div>
       {links}
-      <div className="mt-auto pt-4">
-        <button className="btn-secondary btn-sm w-full" onClick={() => void signOut()}>Sign out</button>
+      <div className="mt-auto flex items-center gap-2 pt-4">
+        <ThemeToggle className="hidden lg:inline-grid" />
+        <button className="btn-secondary btn-sm min-w-0 flex-1" onClick={() => void signOut()}>Sign out</button>
       </div>
     </div>
   );
@@ -105,7 +107,9 @@ export function SidebarLayout({ nav, header, roleLabel }: Props) {
       <SmoothScroll />
       {/* Phone and tablet: top bar with a menu button */}
       <div className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-line bg-paper px-4 lg:hidden">
-        <Link to="/" aria-label="Hiriza home"><Logo /></Link>
+        <Link to="/" aria-label="Hiriza home"><Logo size="sm" /></Link>
+        <div className="flex items-center gap-2">
+        <ThemeToggle />
         <button
           type="button"
           className="btn-secondary btn-sm"
@@ -115,6 +119,7 @@ export function SidebarLayout({ nav, header, roleLabel }: Props) {
         >
           {open ? 'Close' : 'Menu'}
         </button>
+        </div>
       </div>
       {open && (
         <div id="sidebar-drawer" className="mobile-drawer fixed inset-x-0 bottom-0 top-14 z-30 overflow-y-auto border-b border-line bg-paper p-4 lg:hidden">

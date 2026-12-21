@@ -1,83 +1,97 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ROLE_HOME, useAuth } from '../auth/AuthProvider';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { ROLE_HOME, useAuth, type AppRole } from '../auth/AuthProvider';
 import { isBackendConfigured, phoneOtpEnabled, supabase } from '../lib/supabase';
-import { emailSchema, fieldErrors, otpSchema, phoneSchema, signUpSchema } from '../lib/validation';
+import { emailOtpSchema, emailSchema, fieldErrors, otpSchema, phoneSchema, signUpSchema } from '../lib/validation';
 import { safeNextPath } from '../lib/redirect';
-import { workSignUpSchema } from '../lib/companyValidation';
-
-const EMPLOYER_TERMS_VERSION = '2026-11-28-v1';
 import { BackendNotConfigured, Field, Notice, PasswordInput } from '../components/ui';
-import { Coin } from '../components/fx/Coin';
 import { SmoothScroll } from '../components/fx/SmoothScroll';
+import { ThemeToggle } from '../components/ThemeToggle';
+import { CONTACT } from '../components/SiteFooter';
 import { AuthStage } from './auth/AuthStage';
-import { AccountTypeSwitch } from './auth/AccountTypeSwitch';
 import { PasswordChecklist } from './auth/PasswordChecklist';
+import { OtpCodeInput } from './auth/OtpCodeInput';
 import { useGlide } from '../components/motion';
 import { utmSignupMetadata } from '../lib/utm';
 import { SharedTransition } from '../components/transitions';
-import { IconBriefcase, IconShield, IconUsers } from '../company/components/kit';
+import { IconBriefcase, IconUsers } from '../company/components/kit';
 
 type Mode = 'login' | 'signup';
-type Method = 'email' | 'phone';
-/**
- * The registration choice the brief requires. A "personal" account is a job
- * seeker; a "work" account hires. They are different products behind the same
- * door, so the choice is made first and everything after it follows.
- */
-type AccountChoice = 'personal' | 'work';
+/** Who a page is for. Students are the only accounts that can sign themselves up. */
+export type Audience = 'student' | 'work' | 'admin';
+type Method = 'password' | 'code' | 'phone';
+type Step = 'form' | 'verify';
+
+export const STUDENT_LOGIN_PATH = '/login';
+export const WORK_LOGIN_PATH = '/work/login';
+export const ADMIN_LOGIN_PATH = '/admin/login';
+
+const ALLOWED: Record<Audience, readonly AppRole[]> = {
+  student: ['student'],
+  work: ['company', 'startup', 'interviewer'],
+  admin: ['admin'],
+};
+
+/** Seconds before another code can be requested from the same page. */
+const RESEND_SECONDS = 60;
 
 interface Props {
   mode: Mode;
+  audience?: Audience;
+  /** @deprecated use audience="admin" */
   fixedRole?: 'admin';
 }
 
-export default function AuthPage({ mode, fixedRole }: Props) {
+export default function AuthPage({ mode, audience: audienceProp, fixedRole }: Props) {
+  const audience: Audience = audienceProp ?? (fixedRole === 'admin' ? 'admin' : 'student');
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { session, role, status, signOut } = useAuth();
 
-  const isSignup = mode === 'signup';
-  // Only same-site paths; anything else falls back to the role's home.
+  const isSignup = mode === 'signup' && audience === 'student';
   const nextPath = safeNextPath(params.get('next'));
 
-  // ?kind=work lets an invitation link land straight on the work account form.
-  const [choice, setChoice] = useState<AccountChoice>(
-    params.get('kind') === 'work' ? 'work' : 'personal',
-  );
-  const [method, setMethod] = useState<Method>('email');
+  const [method, setMethod] = useState<Method>('password');
+  const [step, setStep] = useState<Step>('form');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
-  const [organizationName, setOrganizationName] = useState('');
-  const [designation, setDesignation] = useState('');
-  const [contactPhone, setContactPhone] = useState('');
-  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [phone, setPhone] = useState('');
-  const [otp, setOtp] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
+  const [code, setCode] = useState('');
+  const [codeTarget, setCodeTarget] = useState<{ kind: 'signup' | 'login' | 'phone'; to: string } | null>(null);
+  const [lastSentAt, setLastSentAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<{ tone: 'error' | 'success' | 'info'; text: string } | null>(null);
+  const [wrongDoor, setWrongDoor] = useState<Audience | null>(null);
   const [busy, setBusy] = useState(false);
   const attempted = useRef(false);
 
-  const isWork = choice === 'work';
-  // Phone sign-in is for job seekers only; company accounts use email/password.
-  const activeMethod: Method = isWork || fixedRole ? 'email' : method;
+  const wait = lastSentAt === null ? 0 : Math.max(0, RESEND_SECONDS - Math.floor((now - lastSentAt) / 1000));
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [wait]);
 
-
+  // After a sign-in on THIS page: send the person to their dashboard in this same tab,
+  // or, if the account belongs behind another door, sign it out and say which one.
   useEffect(() => {
     if (!session || !role || !status) return;
     if (attempted.current) {
-      // A work account that has not been approved yet is not an error: it has
-      // somewhere to go, namely onboarding.
+      attempted.current = false;
+      if (!ALLOWED[audience].includes(role)) {
+        const door: Audience = role === 'admin' ? 'admin' : role === 'student' ? 'student' : 'work';
+        void signOut().then(() => {
+          setStep('form');
+          setWrongDoor(door);
+          setMessage({ tone: 'error', text: WRONG_DOOR_TEXT[door] });
+        });
+        return;
+      }
       if (status !== 'active' && role !== 'company') {
-        attempted.current = false;
         void signOut().then(() =>
-          setMessage({
-            tone: 'error',
-            text: "This account isn't active. Contact the Hiriza administrator.",
-          }),
+          setMessage({ tone: 'error', text: "This account isn't active. Contact the Hiriza team for help." }),
         );
         return;
       }
@@ -85,79 +99,36 @@ export default function AuthPage({ mode, fixedRole }: Props) {
     if (status === 'active' || role === 'company') {
       navigate(nextPath || ROLE_HOME[role], { replace: true });
     }
-  }, [session, role, status, navigate, signOut, nextPath]);
+  }, [session, role, status, navigate, signOut, nextPath, audience]);
 
-  async function submitEmail(e: FormEvent) {
+  function resetFeedback() {
+    setErrors({});
+    setMessage(null);
+    setWrongDoor(null);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Actions
+  // ---------------------------------------------------------------------------
+
+  async function submitPassword(e: FormEvent) {
     e.preventDefault();
     if (!supabase) return;
-    setMessage(null);
-
-    if (isSignup && isWork) {
-      const parsed = workSignUpSchema.safeParse({
-        fullName,
-        organizationName,
-        designation,
-        contactPhone,
-        email,
-        password,
-        acceptedTerms,
-      });
-      if (!parsed.success) {
-        setErrors(fieldErrors(parsed.error));
-        return;
-      }
-      setErrors({});
-      setBusy(true);
-      attempted.current = true;
-      // account_kind is the only thing read from this metadata, and it decides
-      // nothing more than "this is a work account, start it pending". The role
-      // is still assigned by the database trigger, never by the browser.
-      const { data, error } = await supabase.auth.signUp({
-        email: parsed.data.email,
-        password: parsed.data.password,
-        options: {
-          data: {
-            account_kind: 'work',
-            full_name: parsed.data.fullName,
-            designation: parsed.data.designation,
-            organization_name: parsed.data.organizationName,
-            contact_phone: parsed.data.contactPhone,
-            employer_terms_accepted: true,
-            employer_terms_version: EMPLOYER_TERMS_VERSION,
-            ...utmSignupMetadata(),
-          },
-        },
-      });
-      setBusy(false);
-      if (error) {
-        attempted.current = false;
-        setMessage({ tone: 'error', text: friendly(error.message) });
-        return;
-      }
-      if (!data.session) {
-        attempted.current = false;
-        setMessage({
-          tone: 'success',
-          text: 'Check your email for a confirmation link, then log in to finish setting up your organization.',
-        });
-      }
-      return;
-    }
-
-    const checked = checkCredentials(isSignup, email, password);
-    if (!checked.ok) {
-      setErrors(checked.errors);
-      return;
-    }
-    setErrors({});
-    setBusy(true);
-    attempted.current = true;
+    resetFeedback();
 
     if (isSignup) {
+      const r = signUpSchema.safeParse({ email, password });
+      const nameOk = fullName.trim().length >= 2 && fullName.trim().length <= 120;
+      if (!r.success || !nameOk) {
+        setErrors({ ...(r.success ? {} : fieldErrors(r.error)), ...(nameOk ? {} : { fullName: 'Enter your full name.' }) });
+        return;
+      }
+      setBusy(true);
+      attempted.current = true;
       const { data, error } = await supabase.auth.signUp({
-        email: checked.email,
+        email: r.data.email,
         password,
-        options: { data: { account_kind: 'personal', full_name: fullName.trim() || null, ...utmSignupMetadata() } },
+        options: { data: { account_kind: 'personal', full_name: fullName.trim(), ...utmSignupMetadata() } },
       });
       setBusy(false);
       if (error) {
@@ -166,93 +137,169 @@ export default function AuthPage({ mode, fixedRole }: Props) {
         return;
       }
       if (!data.session) {
+        // Email confirmation is on: a 6-digit code was emailed. Stay on this page.
         attempted.current = false;
-        setMessage({ tone: 'success', text: 'Check your email for a confirmation link, then log in.' });
+        setCodeTarget({ kind: 'signup', to: r.data.email });
+        setCode('');
+        setStep('verify');
+        setLastSentAt(Date.now());
+        setNow(Date.now());
       }
-    } else {
-      const { error } = await supabase.auth.signInWithPassword({ email: checked.email, password });
-      setBusy(false);
-      if (error) {
-        attempted.current = false;
-        setMessage({
-          tone: 'error',
-          text: "That email and password don't match. Check them and try again.",
-        });
-      }
+      return;
     }
-  }
 
-  async function sendOtp(e: FormEvent) {
-    e.preventDefault();
-    if (!supabase) return;
-    setMessage(null);
-    const parsed = phoneSchema.safeParse(phone);
-    if (!parsed.success) {
-      setErrors({ phone: parsed.error.issues[0].message });
-      return;
-    }
-    setErrors({});
-    setBusy(true);
-    const { error } = await supabase.auth.signInWithOtp({
-      phone: parsed.data,
-      options: { shouldCreateUser: isSignup, data: { account_kind: 'personal', ...(isSignup ? utmSignupMetadata() : {}) } },
-    });
-    setBusy(false);
-    if (error) {
-      setMessage({ tone: 'error', text: friendly(error.message) });
-      return;
-    }
-    setOtpSent(true);
-    setMessage({ tone: 'info', text: 'We sent a 6-digit code by SMS.' });
-  }
+    const errs: Record<string, string> = {};
+    const checkedEmail = emailSchema.safeParse(email);
+    if (!checkedEmail.success) errs.email = checkedEmail.error.issues[0].message;
+    if (password.length === 0) errs.password = 'Enter your password.';
+    if (Object.keys(errs).length || !checkedEmail.success) return setErrors(errs);
 
-  async function verifyOtp(e: FormEvent) {
-    e.preventDefault();
-    if (!supabase) return;
-    setMessage(null);
-    const code = otpSchema.safeParse(otp);
-    if (!code.success) {
-      setErrors({ otp: code.error.issues[0].message });
-      return;
-    }
-    setErrors({});
     setBusy(true);
     attempted.current = true;
-    const { error } = await supabase.auth.verifyOtp({
-      phone: phone.trim(),
-      token: code.data,
-      type: 'sms',
-    });
+    const { error } = await supabase.auth.signInWithPassword({ email: checkedEmail.data, password });
     setBusy(false);
     if (error) {
       attempted.current = false;
-      setMessage({ tone: 'error', text: "That code didn't work. Check it or request a new one." });
+      if (/email not confirmed/i.test(error.message)) {
+        // Signed up but never entered the code: send a fresh one and ask for it here.
+        await supabase.auth.resend({ type: 'signup', email: checkedEmail.data });
+        setCodeTarget({ kind: 'signup', to: checkedEmail.data });
+        setCode('');
+        setStep('verify');
+        setLastSentAt(Date.now());
+        setNow(Date.now());
+        setMessage({ tone: 'info', text: 'Confirm your email first. We sent a new code to your inbox.' });
+        return;
+      }
+      setMessage({ tone: 'error', text: /rate|too many/i.test(error.message) ? 'Too many attempts. Wait a minute and try again.' : "That email and password don't match. Check them and try again." });
     }
   }
 
-  const heading = fixedRole
-    ? 'Administrator login'
-    : isSignup
-      ? isWork
-        ? 'Create a work account'
-        : 'Create your account'
-      : 'Log in to Hiriza';
+  /** Login by emailed code (students). The answer is the same whether or not the email has an account. */
+  async function sendLoginCode(e?: FormEvent) {
+    e?.preventDefault();
+    if (!supabase || wait > 0) return;
+    resetFeedback();
+    const checked = emailSchema.safeParse(codeTarget?.kind === 'login' ? codeTarget.to : email);
+    if (!checked.success) return setErrors({ email: checked.error.issues[0].message });
+    setBusy(true);
+    const { error } = await supabase.auth.signInWithOtp({ email: checked.data, options: { shouldCreateUser: false } });
+    setBusy(false);
+    if (error && /rate|too many|429/i.test(error.message)) {
+      return setMessage({ tone: 'error', text: 'Too many code requests. Wait a few minutes and try again.' });
+    }
+    if (error && /smtp|sending|mailer/i.test(error.message)) {
+      return setMessage({ tone: 'error', text: 'We could not send the email right now. Try again in a few minutes.' });
+    }
+    setCodeTarget({ kind: 'login', to: checked.data });
+    setCode('');
+    setStep('verify');
+    setLastSentAt(Date.now());
+    setNow(Date.now());
+  }
 
-  const lede = fixedRole
-    ? 'For Hiriza administrators only.'
-    : isSignup
-      ? isWork
-        ? 'For employers hiring on Hiriza. You will set up your organization and verify your business next.'
-        : 'For job seekers. Build a profile, take assessments, and apply to verified employers.'
-      : 'Welcome back.';
+  async function sendPhoneCode(e: FormEvent) {
+    e.preventDefault();
+    if (!supabase) return;
+    resetFeedback();
+    const parsed = phoneSchema.safeParse(phone);
+    if (!parsed.success) return setErrors({ phone: parsed.error.issues[0].message });
+    setBusy(true);
+    const { error } = await supabase.auth.signInWithOtp({
+      phone: parsed.data,
+      options: { shouldCreateUser: false },
+    });
+    setBusy(false);
+    if (error) return setMessage({ tone: 'error', text: friendly(error.message) });
+    setCodeTarget({ kind: 'phone', to: parsed.data });
+    setCode('');
+    setStep('verify');
+    setLastSentAt(Date.now());
+    setNow(Date.now());
+  }
 
-  const signupDone = isSignup && message?.tone === 'success';
+  async function resendCode() {
+    if (!supabase || !codeTarget || wait > 0) return;
+    resetFeedback();
+    if (codeTarget.kind === 'login') return sendLoginCode();
+    setBusy(true);
+    const { error } =
+      codeTarget.kind === 'signup'
+        ? await supabase.auth.resend({ type: 'signup', email: codeTarget.to })
+        : await supabase.auth.signInWithOtp({ phone: codeTarget.to, options: { shouldCreateUser: false } });
+    setBusy(false);
+    if (error && /rate|too many|429/i.test(error.message)) {
+      return setMessage({ tone: 'error', text: 'Too many code requests. Wait a few minutes and try again.' });
+    }
+    setLastSentAt(Date.now());
+    setNow(Date.now());
+    setMessage({ tone: 'success', text: 'A new code is on its way. Use the newest email.' });
+  }
+
+  async function verifyCode(e: FormEvent) {
+    e.preventDefault();
+    if (!supabase || !codeTarget) return;
+    resetFeedback();
+    const checked = (codeTarget.kind === 'phone' ? otpSchema : emailOtpSchema).safeParse(code);
+    if (!checked.success) return setErrors({ code: checked.error.issues[0].message });
+    setBusy(true);
+    attempted.current = true;
+    const { error } =
+      codeTarget.kind === 'phone'
+        ? await supabase.auth.verifyOtp({ phone: codeTarget.to, token: checked.data, type: 'sms' })
+        : await supabase.auth.verifyOtp({ email: codeTarget.to, token: checked.data, type: 'email' });
+    setBusy(false);
+    if (error) {
+      attempted.current = false;
+      setErrors({
+        code: /expired/i.test(error.message)
+          ? 'This code has expired. Request a new one.'
+          : "That code didn't work. Check the newest email and try again.",
+      });
+    }
+    // On success the effect above takes the person to their dashboard in this tab.
+  }
+
+  // ---------------------------------------------------------------------------
+  // Page
+  // ---------------------------------------------------------------------------
+
+  // Company accounts are no longer self-service: the old link lands on the work login.
+  if (mode === 'signup' && params.get('kind') === 'work') {
+    return <Navigate to={`${WORK_LOGIN_PATH}?from=signup`} replace />;
+  }
+
+  const fromWorkSignup = audience === 'work' && params.get('from') === 'signup';
+
+  const heading =
+    step === 'verify'
+      ? 'Check your email'
+      : audience === 'admin'
+        ? 'Administrator login'
+        : audience === 'work'
+          ? 'Company & interviewer login'
+          : isSignup
+            ? 'Create your account'
+            : 'Log in to Hiriza';
+
+  const lede =
+    step === 'verify' && codeTarget
+      ? codeTarget.kind === 'phone'
+        ? `Enter the code we texted to ${codeTarget.to}.`
+        : `Enter the code we sent to ${codeTarget.to}. You will continue right here once it is confirmed.`
+      : audience === 'admin'
+        ? 'For Hiriza administrators only.'
+        : audience === 'work'
+          ? 'For employers and interviewers. Use the login details the Hiriza team gave you.'
+          : isSignup
+            ? 'For students and job seekers. Build a profile, take assessments, and apply to verified employers.'
+            : 'Welcome back.';
 
   return (
     <div className="auth2">
       <a href="#main" className="skip-link">Skip to content</a>
       <SmoothScroll />
-      <AuthStage scene={fixedRole ? 'admin' : isSignup && isWork ? 'employer' : 'candidate'} />
+      <AuthStage scene={audience === 'admin' ? 'admin' : audience === 'work' ? 'employer' : 'candidate'} />
 
       <main id="main" tabIndex={-1} className="auth2-panel">
         <div className="auth2-topbar">
@@ -260,94 +307,93 @@ export default function AuthPage({ mode, fixedRole }: Props) {
             <ArrowGlyph dir="left" />
             <span>Back to home</span>
           </Link>
-          {!fixedRole && (
-            <p className="auth2-switch">
-              {isSignup ? (
-                <>
-                  <span className="auth2-switch-q">Already have an account?</span>
-                  <Link to="/login" className="nav-btn nav-btn-glow">
-                    <span>Log in</span>
-                    <ArrowGlyph />
-                  </Link>
-                </>
-              ) : (
-                <>
-                  <span className="auth2-switch-q">New to Hiriza?</span>
-                  <Link to="/get-started" className="nav-btn nav-btn-glow">
-                    <span>Create an account</span>
-                    <ArrowGlyph />
-                  </Link>
-                </>
-              )}
-            </p>
-          )}
+          <div className="auth2-topbar-end">
+            {audience === 'student' && (
+              <p className="auth2-switch">
+                {isSignup ? (
+                  <>
+                    <span className="auth2-switch-q">Already have an account?</span>
+                    <Link to={nextPath ? `/login?next=${encodeURIComponent(nextPath)}` : '/login'} className="nav-btn nav-btn-glow">
+                      <span>Log in</span>
+                      <ArrowGlyph />
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <span className="auth2-switch-q">New to Hiriza?</span>
+                    <Link to={nextPath ? `/get-started?next=${encodeURIComponent(nextPath)}` : '/get-started'} className="nav-btn nav-btn-glow">
+                      <span>Create an account</span>
+                      <ArrowGlyph />
+                    </Link>
+                  </>
+                )}
+              </p>
+            )}
+            {audience === 'work' && (
+              <p className="auth2-switch">
+                <span className="auth2-switch-q">A student?</span>
+                <Link to="/login" className="nav-btn nav-btn-glow">
+                  <span>Student login</span>
+                  <ArrowGlyph />
+                </Link>
+              </p>
+            )}
+            <ThemeToggle />
+          </div>
         </div>
 
         <div className="auth2-body">
           <h1 className="auth2-title">{heading}</h1>
           <p className="auth2-lede">{lede}</p>
 
-          {signupDone ? (
-            <div className="auth2-done" role="status">
-              <Coin size={84} className="auth2-done-coin" />
-              <h2 className="auth2-done-title">Check your inbox</h2>
-              <p className="auth2-done-text">{message?.text}</p>
-              <p className="auth2-done-hint">The link expires after a while. If nothing arrives, check spam, or go back and use a different address.</p>
-              <div className="auth2-done-actions">
-                <Link to="/login" className="btn-primary">Go to log in</Link>
-                <button type="button" className="btn-secondary" onClick={() => setMessage(null)}>Use a different email</button>
-              </div>
+          {fromWorkSignup && step === 'form' && (
+            <div className="mt-6">
+              <Notice tone="info">
+                Company and interviewer accounts are created by the Hiriza team, not on the website. Contact us at{' '}
+                <a className="ulink" href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a> or{' '}
+                <a className="ulink" href={CONTACT.phoneHref}>{CONTACT.phoneDisplay}</a> and we will send your login.
+              </Notice>
             </div>
-          ) : (
-            <>
-              {/* Account kind. The whole point of the screen, so it comes first. */}
-              {isSignup && !fixedRole && (
-                <fieldset className="mt-7">
-                  <legend className="auth2-legend">What kind of account?</legend>
-                  <AccountTypeSwitch
-                    value={choice}
-                    onChange={(next) => {
-                      setChoice(next);
-                      setErrors({});
-                      setMessage(null);
-                      if (next === 'work') setMethod('email');
-                    }}
-                    options={[
-                      { value: 'personal', title: 'Job seeker', text: 'Find work, take assessments, apply to employers.', icon: <IconUsers /> },
-                      { value: 'work', title: 'Employer', text: 'Post jobs, review applicants, hire.', icon: <IconBriefcase /> },
-                    ]}
-                  />
-                </fieldset>
-              )}
+          )}
 
-              <SharedTransition name="primary-cta">
-                <div className="auth2-form">{renderForm()}</div>
-              </SharedTransition>
+          <SharedTransition name="primary-cta">
+            <div className="auth2-form">{step === 'verify' ? renderVerify() : renderForm()}</div>
+          </SharedTransition>
 
-              {isSignup && isWork && (
-                <div className="banner banner-info mt-6" style={{ fontSize: '.82rem' }}>
-                  <span className="banner-grow">
-                    <strong className="row">
-                      <IconShield /> Verification comes next
-                    </strong>
-                    Confirming your email creates the account but grants nothing on its own. You will
-                    add your business details and documents, and a Hiriza administrator approves them
-                    before you can publish a job or see a candidate.
-                  </span>
-                </div>
-              )}
+          {message && (
+            <div className="mt-4">
+              <Notice tone={message.tone}>{message.text}</Notice>
+            </div>
+          )}
+          {wrongDoor && (
+            <Link
+              to={wrongDoor === 'work' ? WORK_LOGIN_PATH : wrongDoor === 'admin' ? ADMIN_LOGIN_PATH : STUDENT_LOGIN_PATH}
+              className="btn-secondary mt-3 w-full"
+            >
+              {wrongDoor === 'work' ? 'Go to the company & interviewer login' : wrongDoor === 'admin' ? 'Go to the administrator login' : 'Go to the student login'}
+            </Link>
+          )}
 
-              {!isSignup && !fixedRole && (
-                <Link to="/get-started?kind=work" className="alt-cta">
-                  <span className="alt-cta-icon" aria-hidden="true"><IconBriefcase /></span>
-                  <span className="alt-cta-text">
-                    <span className="alt-cta-kicker">Hiring?</span>
-                    <span className="alt-cta-title">Create a work account</span>
-                  </span>
-                  <span className="alt-cta-arrow" aria-hidden="true"><ArrowGlyph /></span>
-                </Link>
-              )}
-            </>
+          {audience === 'student' && step === 'form' && !isSignup && (
+            <Link to={WORK_LOGIN_PATH} className="alt-cta">
+              <span className="alt-cta-icon" aria-hidden="true"><IconBriefcase /></span>
+              <span className="alt-cta-text">
+                <span className="alt-cta-kicker">Employer or interviewer?</span>
+                <span className="alt-cta-title">Company &amp; interviewer login</span>
+              </span>
+              <span className="alt-cta-arrow" aria-hidden="true"><ArrowGlyph /></span>
+            </Link>
+          )}
+
+          {audience === 'work' && step === 'form' && (
+            <div className="auth2-help">
+              <span className="auth2-help-icon" aria-hidden="true"><IconUsers /></span>
+              <p>
+                <strong>No login yet?</strong> Accounts for companies and interviewers are created by the Hiriza team.
+                Write to <a className="ulink" href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a> or call{' '}
+                <a className="ulink whitespace-nowrap" href={CONTACT.phoneHref}>{CONTACT.phoneDisplay}</a>.
+              </p>
+            </div>
           )}
 
           <p className="auth2-legal">
@@ -358,111 +404,78 @@ export default function AuthPage({ mode, fixedRole }: Props) {
     </div>
   );
 
+  function renderVerify(): ReactNode {
+    const target = codeTarget;
+    if (!target) return null;
+    return (
+      <form onSubmit={verifyCode} className="space-y-4" noValidate>
+        <div className="otp-sent" role="status">
+          <span className="otp-sent-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></svg>
+          </span>
+          <span>
+            {target.kind === 'phone' ? 'Code sent by SMS to ' : 'Code sent to '}
+            <strong className="break-all">{target.to}</strong>. It expires after a short time; check spam if it does not arrive.
+          </span>
+        </div>
+        <Field label={target.kind === 'phone' ? '6-digit code' : 'Verification code'} htmlFor="otp-code" error={errors.code}>
+          <OtpCodeInput id="otp-code" value={code} onChange={setCode} invalid={Boolean(errors.code)} maxLength={target.kind === 'phone' ? 6 : 10} autoFocus />
+        </Field>
+        <button className="btn-primary btn-lg w-full" disabled={busy} data-progress={busy} aria-busy={busy}>
+          {busy ? 'Checking…' : target.kind === 'signup' ? 'Confirm and continue' : 'Verify and log in'}
+        </button>
+        <div className="otp-actions">
+          <button type="button" className="btn-quiet" onClick={() => void resendCode()} disabled={busy || wait > 0}>
+            {wait > 0 ? `Resend code in ${wait}s` : 'Resend code'}
+          </button>
+          <button
+            type="button"
+            className="btn-quiet"
+            onClick={() => {
+              setStep('form');
+              setCode('');
+              resetFeedback();
+            }}
+          >
+            {target.kind === 'phone' ? 'Use a different number' : 'Use a different email'}
+          </button>
+        </div>
+      </form>
+    );
+  }
+
   function renderForm(): ReactNode {
     if (!isBackendConfigured) return <BackendNotConfigured />;
-
     const parts: ReactNode[] = [];
+    const showMethods = audience === 'student' && !isSignup;
 
-    if (phoneOtpEnabled && !isWork && !fixedRole) {
+    if (showMethods) {
       parts.push(
         <MethodSwitch
           key="method-tabs"
           method={method}
+          methods={phoneOtpEnabled ? ['password', 'code', 'phone'] : ['password', 'code']}
           onChange={(m) => {
             setMethod(m);
-            setErrors({});
-            setMessage(null);
+            resetFeedback();
           }}
         />,
       );
     }
 
-    if (activeMethod === 'email') {
+    const activeMethod: Method = showMethods ? method : 'password';
+
+    if (activeMethod === 'password') {
       parts.push(
-        <form key="email-form" onSubmit={submitEmail} className="space-y-4" noValidate>
-          {isSignup && isWork && <p className="auth2-group">About you</p>}
+        <form key="password-form" onSubmit={submitPassword} className="space-y-4" noValidate>
           {isSignup && (
-            <Field
-              label="Your full name"
-              htmlFor="full-name"
-              error={errors.fullName}
-              hint={isWork ? 'Shown to your team and to candidates you message.' : undefined}
-            >
-              <input
-                id="full-name"
-                className="input"
-                autoComplete="name"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-              />
+            <Field label="Your full name" htmlFor="full-name" error={errors.fullName}>
+              <input id="full-name" className="input" autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} />
             </Field>
           )}
-
-          {isSignup && isWork && (
-            <Field label="Your job title" htmlFor="designation" error={errors.designation}>
-              <input
-                id="designation"
-                className="input"
-                autoComplete="organization-title"
-                value={designation}
-                onChange={(e) => setDesignation(e.target.value)}
-                placeholder="Talent Partner"
-              />
-            </Field>
-          )}
-
-          {isSignup && isWork && (
-            <Field
-              label="Work phone"
-              htmlFor="contact-phone"
-              error={errors.contactPhone}
-              hint="Required. Use international format, e.g. +919876543210. You will verify it by SMS after confirming your email."
-            >
-              <input
-                id="contact-phone"
-                type="tel"
-                className="input"
-                autoComplete="tel"
-                value={contactPhone}
-                onChange={(e) => setContactPhone(e.target.value)}
-              />
-            </Field>
-          )}
-
-          {isSignup && isWork && <p className="auth2-group">Your organization</p>}
-          {isSignup && isWork && (
-            <Field
-              label="Organization name"
-              htmlFor="org-signup-name"
-              error={errors.organizationName}
-              hint="The company you are hiring for. You can refine this later."
-            >
-              <input
-                id="org-signup-name"
-                className="input"
-                autoComplete="organization"
-                value={organizationName}
-                onChange={(e) => setOrganizationName(e.target.value)}
-              />
-            </Field>
-          )}
-
-          {isSignup && isWork && <p className="auth2-group">Sign-in details</p>}
-          <Field
-            label="Email"
-            htmlFor="email"
-            error={errors.email}
-          >
-            <input
-              id="email"
-              type="email"
-              autoComplete="email"
-              className="input"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
+          <Field label="Email" htmlFor="email" error={errors.email}>
+            <input id="email" type="email" inputMode="email" autoComplete={audience === 'work' ? 'username' : 'email'} className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
-
           <Field label="Password" htmlFor="password" error={errors.password}>
             <PasswordInput
               id="password"
@@ -475,121 +488,53 @@ export default function AuthPage({ mode, fixedRole }: Props) {
           {isSignup && <PasswordChecklist password={password} id="password-rules" />}
           {!isSignup && (
             <p className="-mt-2 flex justify-end">
-              <Link className="nav-btn nav-btn-soft nav-btn-sm" to="/forgot-password">
+              <Link className="nav-btn nav-btn-soft nav-btn-sm" to={audience === 'work' ? '/forgot-password?for=work' : audience === 'admin' ? '/forgot-password?for=admin' : '/forgot-password'}>
                 <KeyGlyph />
                 <span>Forgot your password?</span>
               </Link>
             </p>
           )}
-
-          {isSignup && isWork && (
-            <div>
-              <label className="row cursor-pointer items-start gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 shrink-0"
-                  checked={acceptedTerms}
-                  onChange={(e) => setAcceptedTerms(e.target.checked)}
-                />
-                <span className="min-w-0 flex-1">
-                  I am authorised to hire for this organization, and I accept the{' '}
-                  <Link className="ulink" to="/employer-terms">
-                    Employer Terms
-                  </Link>
-                  .
-                </span>
-              </label>
-              {errors.acceptedTerms && (
-                <p className="mt-1 text-xs font-medium text-danger" role="alert">
-                  {errors.acceptedTerms}
-                </p>
-              )}
-            </div>
+          {isSignup && (
+            <p className="muted-sm">We will email you a 6-digit code to confirm your address. You stay on this page.</p>
           )}
-
           <button className="btn-primary btn-lg w-full" disabled={busy} data-progress={busy} aria-busy={busy}>
-            {busy
-              ? 'Please wait…'
-              : isSignup
-                ? isWork
-                  ? 'Create work account'
-                  : 'Create account'
-                : 'Log in'}
+            {busy ? 'Please wait…' : isSignup ? 'Create account' : 'Log in'}
           </button>
         </form>,
       );
     }
 
-    if (activeMethod === 'phone' && !otpSent) {
+    if (activeMethod === 'code') {
       parts.push(
-        <form key="phone-form" onSubmit={sendOtp} className="space-y-4" noValidate>
-          <Field
-            label="Mobile number"
-            htmlFor="phone"
-            error={errors.phone}
-            hint="Include the country code, for example +919876543210."
-          >
-            <input
-              id="phone"
-              type="tel"
-              autoComplete="tel"
-              className="input"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-            />
+        <form key="code-form" onSubmit={sendLoginCode} className="space-y-4" noValidate>
+          <Field label="Email" htmlFor="code-email" error={errors.email} hint="We will email you a one-time code. No password needed.">
+            <input id="code-email" type="email" inputMode="email" autoComplete="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
-          <button className="btn-primary w-full" disabled={busy} data-progress={busy} aria-busy={busy}>
+          <button className="btn-primary btn-lg w-full" disabled={busy || wait > 0} data-progress={busy} aria-busy={busy}>
+            {busy ? 'Sending…' : wait > 0 ? `Send again in ${wait}s` : 'Email me a code'}
+          </button>
+        </form>,
+      );
+    }
+
+    if (activeMethod === 'phone') {
+      parts.push(
+        <form key="phone-form" onSubmit={sendPhoneCode} className="space-y-4" noValidate>
+          <Field label="Mobile number" htmlFor="phone" error={errors.phone} hint="Include the country code, for example +919876543210.">
+            <input id="phone" type="tel" autoComplete="tel" className="input" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </Field>
+          <button className="btn-primary btn-lg w-full" disabled={busy} data-progress={busy} aria-busy={busy}>
             {busy ? 'Sending…' : 'Send code'}
           </button>
         </form>,
       );
     }
 
-    if (activeMethod === 'phone' && otpSent) {
-      parts.push(
-        <form key="otp-form" onSubmit={verifyOtp} className="space-y-4" noValidate>
-          <Field label="6-digit code" htmlFor="otp" error={errors.otp}>
-            <input
-              id="otp"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              className="input"
-              value={otp}
-              onChange={(e) => setOtp(e.target.value)}
-            />
-          </Field>
-          <button className="btn-primary w-full" disabled={busy} data-progress={busy} aria-busy={busy}>
-            {busy ? 'Checking…' : 'Verify and continue'}
-          </button>
-          <button
-            type="button"
-            className="btn-quiet w-full"
-            onClick={() => {
-              setOtpSent(false);
-              setOtp('');
-              setMessage(null);
-            }}
-          >
-            Use a different number
-          </button>
-        </form>,
-      );
-    }
-
-    if (!isSignup && !fixedRole) {
+    if (audience === 'student' && !isSignup) {
       parts.push(
         <p key="role-note" className="muted-sm mt-4">
-          Job seekers, employers and interviewers all log in here. We take you to the right place
-          automatically.
+          This login is for students and job seekers. We take you to your dashboard automatically.
         </p>,
-      );
-    }
-
-    if (message) {
-      parts.push(
-        <div key="message" className="mt-4">
-          <Notice tone={message.tone}>{message.text}</Notice>
-        </div>,
       );
     }
 
@@ -597,51 +542,15 @@ export default function AuthPage({ mode, fixedRole }: Props) {
   }
 }
 
-function checkCredentials(
-  isSignup: boolean,
-  email: string,
-  password: string,
-): { ok: true; email: string } | { ok: false; errors: Record<string, string> } {
-  if (isSignup) {
-    const r = signUpSchema.safeParse({ email, password });
-    return r.success ? { ok: true, email: r.data.email } : { ok: false, errors: fieldErrors(r.error) };
-  }
-  const errors: Record<string, string> = {};
-  const e = emailSchema.safeParse(email);
-  if (!e.success) errors.email = e.error.issues[0].message;
-  if (password.length === 0) errors.password = 'Enter your password.';
-  if (Object.keys(errors).length > 0 || !e.success) return { ok: false, errors };
-  return { ok: true, email: e.data };
-}
+const WRONG_DOOR_TEXT: Record<Audience, string> = {
+  work: 'This is a company or interviewer login. Please sign in on the company & interviewer login page.',
+  student: 'This is a student account. Students sign in on the student login page.',
+  admin: 'Administrators sign in on the administrator login page.',
+};
 
-function friendly(message: string): string {
-  if (/already registered|already exists/i.test(message))
-    return 'An account with this email already exists. Try logging in instead.';
-  if (/rate limit|too many/i.test(message)) return 'Too many attempts. Wait a minute and try again.';
-  if (/error sending confirmation|sending.*email|smtp|mailer/i.test(message))
-    return 'We could not send the confirmation email. If you are running locally, check your Supabase Auth SMTP/Mailpit settings or turn off "Confirm email" in Supabase Auth → Providers → Email.';
-  if (/unable to validate email|invalid format|email.*invalid/i.test(message))
-    return 'This email address was rejected by the auth server. Use a standard domain (for example name@company.com) rather than .local or localhost.';
-  if (/email not confirmed/i.test(message))
-    return 'Confirm your email address from your inbox (or local Mailpit/Inbucket) before logging in.';
-  if (/signups not allowed/i.test(message))
-    return 'New account signups are currently disabled in Supabase Auth settings.';
-  if (/database error saving new user/i.test(message))
-    return 'The database could not create your profile. Make sure all Supabase migrations have been applied.';
-  if (/failed to fetch|networkerror|fetch/i.test(message))
-    return 'Cannot reach the Supabase server. Check VITE_SUPABASE_URL in .env.local and ensure Supabase is running.';
-  if (/invalid login credentials/i.test(message))
-    return 'Incorrect email or password.';
-  if (/sms|phone|provider/i.test(message))
-    return "Phone sign-in isn't available right now. Use email instead.";
-  if (import.meta.env.DEV && message) {
-    return `Something went wrong: ${message}`;
-  }
-  return 'Something went wrong. Check your details and try again.';
-}
+const METHOD_LABEL: Record<Method, string> = { password: 'Password', code: 'Email code', phone: 'Phone' };
 
-/** Email / phone choice: a segmented control whose pill glides to the selected option. */
-function MethodSwitch({ method, onChange }: { method: Method; onChange: (m: Method) => void }) {
+function MethodSwitch({ method, methods, onChange }: { method: Method; methods: Method[]; onChange: (m: Method) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const glide = useGlide(ref, '[aria-selected="true"]', method);
   return (
@@ -653,7 +562,7 @@ function MethodSwitch({ method, onChange }: { method: Method; onChange: (m: Meth
           style={{ '--seg-x': `${glide.x - 4}px`, '--seg-w': `${glide.w}px` } as CSSProperties}
         />
       )}
-      {(['email', 'phone'] as Method[]).map((m) => (
+      {methods.map((m, i) => (
         <button
           key={m}
           type="button"
@@ -664,22 +573,39 @@ function MethodSwitch({ method, onChange }: { method: Method; onChange: (m: Meth
           onKeyDown={(e) => {
             if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
               e.preventDefault();
-              const next: Method = m === 'email' ? 'phone' : 'email';
-              onChange(next);
-              const sibling = (e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])[next === 'email' ? 0 : 1];
-              sibling?.focus();
+              const j = (i + (e.key === 'ArrowRight' ? 1 : -1) + methods.length) % methods.length;
+              onChange(methods[j]);
+              (e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])[j]?.focus();
             }
           }}
           tabIndex={method === m ? 0 : -1}
         >
-          {m === 'email' ? 'Email' : 'Phone'}
+          {METHOD_LABEL[m]}
         </button>
       ))}
     </div>
   );
 }
 
-/** Small arrow used inside the link buttons; it slides on hover. */
+function friendly(message: string): string {
+  if (/already registered|already exists/i.test(message))
+    return 'An account with this email already exists. Try logging in instead.';
+  if (/rate limit|too many/i.test(message)) return 'Too many attempts. Wait a minute and try again.';
+  if (/error sending confirmation|sending.*email|smtp|mailer/i.test(message))
+    return 'We could not send the confirmation email right now. Try again in a few minutes.';
+  if (/unable to validate email|invalid format|email.*invalid/i.test(message))
+    return 'This email address was rejected. Check it and try again.';
+  if (/signups not allowed/i.test(message)) return 'New account sign-ups are closed right now.';
+  if (/database error saving new user/i.test(message))
+    return 'Your account could not be created. Please try again later.';
+  if (/failed to fetch|networkerror|fetch/i.test(message))
+    return 'Cannot reach Hiriza right now. Check your connection and try again.';
+  if (/invalid login credentials/i.test(message)) return 'Incorrect email or password.';
+  if (/sms|phone|provider/i.test(message)) return "Phone sign-in isn't available right now. Use email instead.";
+  if (import.meta.env.DEV && message) return `Something went wrong: ${message}`;
+  return 'Something went wrong. Check your details and try again.';
+}
+
 function ArrowGlyph({ dir = 'right' }: { dir?: 'left' | 'right' }) {
   return (
     <svg className="nav-btn-arrow" data-dir={dir} width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">

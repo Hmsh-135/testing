@@ -1,4 +1,3 @@
-import { TRACKS } from '../../config/tracks';
 
 /**
  * Frequently asked questions. Every answer restates a rule the product already
@@ -24,14 +23,6 @@ const FAQ: { q: string; a: string }[] = [
   {
     q: 'How are employers checked?',
     a: 'Every company is verified by the Hiriza team before it can publish a vacancy, and each new vacancy is reviewed. Employer names stay confidential in search until you apply.',
-  },
-  {
-    q: 'Which career tracks are available?',
-    a: `${TRACKS.map((t) => t.name).join(', ')}. Each track has its own interview questions and evaluation rubric.`,
-  },
-  {
-    q: 'How do interviewers and startups get access?',
-    a: 'Interviewer and startup logins are created by the Hiriza team. Employers can register a work account themselves and then verify their organization.',
   },
 ];
 

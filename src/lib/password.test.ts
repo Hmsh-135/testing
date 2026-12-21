@@ -17,7 +17,7 @@ describe('generatePassword', () => {
   });
   it('always satisfies the account password rule', () => {
     for (let i = 0; i < 50; i++) {
-      const r = validateNewAccount({ email: 'a@b.co', fullName: 'X', role: 'company', password: generatePassword() });
+      const r = validateNewAccount({ email: 'a@b.co', fullName: 'X', role: 'interviewer', password: generatePassword() });
       expect(r.ok).toBe(true);
     }
   });

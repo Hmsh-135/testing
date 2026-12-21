@@ -14,6 +14,11 @@ create table auth.users (
   email text,
   phone text,
   raw_user_meta_data jsonb not null default '{}'::jsonb,
+  -- Real Supabase fills raw_app_meta_data itself ({"provider":"email",...}); only the
+  -- service role can add keys. Fixtures stand for accounts that exist legitimately, so
+  -- the default marks them as administrator-provisioned (migration 0039); tests of
+  -- self sign-up set it to '{}' explicitly.
+  raw_app_meta_data jsonb not null default '{"provisioned_by":"admin"}'::jsonb,
   -- Mirrors the real columns. Defaults to "confirmed" so fixtures that predate
   -- email-confirmation enforcement keep working; tests that need an unconfirmed
   -- account set it to null explicitly.
@@ -79,3 +84,7 @@ alter default privileges in schema public grant all on tables to service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+
+-- Supabase installs extensions into the "extensions" schema (0035 uses pg_trgm there).
+create schema if not exists extensions;
+grant usage on schema extensions to anon, authenticated, service_role;

@@ -3,10 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 
 /**
- * These tests cover the registration split the Company Side needs: a personal
- * (job seeker) account and a work (employer) account are created through the
- * same door but are not the same thing, and a work account must be told plainly
- * that confirming an email grants it nothing.
+ * Only students sign themselves up. Company, startup and interviewer logins are
+ * created by the Hiriza team and used on a separate login page; administrators
+ * have their own. Codes are entered on the page that asked for them.
  *
  * The form only renders when a backend address exists. A fake address is enough
  * for server-side rendering because nothing connects until a button is pressed.
@@ -29,55 +28,64 @@ async function renderApp(path: string): Promise<string> {
 beforeEach(() => vi.unstubAllEnvs());
 afterEach(() => vi.unstubAllEnvs());
 
-describe('login page with a configured backend', () => {
-  it('is one door for every kind of account, with no role to pick', async () => {
+describe('student login', () => {
+  it('is the student door, with password and email-code sign-in', async () => {
     const html = await renderApp('/login');
     expect(html).toContain('Log in to Hiriza');
     expect(html).toContain('type="password"');
-    // The old role dropdown is gone: the server decides where each account goes.
+    expect(html).toContain('Email code');
+    expect(html).toContain('for students and job seekers');
     expect(html).not.toContain('I am logging in as');
-    expect(html).toContain('We take you to the right place automatically');
   });
 
-  it('points employers at the work account route', async () => {
+  it('sends employers and interviewers to their own login, never to a sign-up', async () => {
     const html = await renderApp('/login');
-    expect(html).toContain('Create a work account');
-    expect(html).toContain('/get-started?kind=work');
+    expect(html).toContain('Company &amp; interviewer login');
+    expect(html).toContain('/work/login');
+    expect(html).not.toContain('Create a work account');
+    expect(html).not.toContain('kind=work');
   });
 });
 
-describe('signup distinguishes a personal account from a work account', () => {
-  it('offers both kinds and defaults to the job seeker', async () => {
+describe('sign-up is for students only', () => {
+  it('asks for name, email and password, with no account-type choice', async () => {
     const html = await renderApp('/get-started');
-    expect(html).toContain('What kind of account?');
-    expect(html).toContain('Job seeker');
-    expect(html).toContain('Employer');
     expect(html).toContain('Create your account');
-    // The job seeker form does not ask for an organization.
+    expect(html).toContain('Your full name');
+    expect(html).not.toContain('What kind of account?');
+    expect(html).not.toContain('Post jobs, review applicants, hire.');
+    expect(html).not.toContain('aria-label="Account type"');
     expect(html).not.toContain('Organization name');
   });
 
-  it('asks a work account for its organization and for authority to hire', async () => {
-    const html = await renderApp('/get-started?kind=work');
-    expect(html).toContain('Create a work account');
-    expect(html).toContain('Organization name');
-    expect(html).toContain('Email');
-    expect(html).not.toContain('free-mail domains cannot receive verified company status');
-    expect(html).toContain('I am authorised to hire for this organization');
-  });
-
-  it('tells a work account that email confirmation alone grants nothing', async () => {
-    const html = await renderApp('/get-started?kind=work');
-    expect(html).toContain('Verification comes next');
-    expect(html).toMatch(/grants nothing on its own/i);
-    expect(html).toMatch(/administrator approves/i);
+  it('confirms the email with a code on the same page', async () => {
+    const html = await renderApp('/get-started');
+    expect(html).toMatch(/6-digit code/i);
+    expect(html).toMatch(/stay on this page/i);
   });
 
   it('never offers to create an administrator account', async () => {
-    for (const path of ['/get-started', '/get-started?kind=work', '/login']) {
+    for (const path of ['/get-started', '/login', '/work/login']) {
       const html = await renderApp(path);
       expect(html).not.toMatch(/create (an )?administrator/i);
     }
+  });
+});
+
+describe('company & interviewer login', () => {
+  it('is a separate page with no sign-up, explaining that Hiriza creates the logins', async () => {
+    const html = await renderApp('/work/login');
+    expect(html).toContain('Company &amp; interviewer login');
+    expect(html).toContain('type="password"');
+    expect(html).not.toContain('Create an account');
+    expect(html).toMatch(/created by the Hiriza team/i);
+    expect(html).toContain('hiriza.services@gmail.com');
+  });
+
+  it('turns the old work sign-up link into the work login', async () => {
+    const html = await renderApp('/get-started?kind=work');
+    expect(html).not.toContain('Organization name');
+    expect(html).not.toContain('Create your account');
   });
 });
 
@@ -91,13 +99,21 @@ describe('administrator login', () => {
   });
 });
 
+describe('password reset', () => {
+  it('works by emailed code on one page', async () => {
+    const html = await renderApp('/forgot-password');
+    expect(html).toContain('Reset your password');
+    expect(html).toContain('Email me a reset code');
+  });
+});
+
 describe('professional access page', () => {
-  it('explains that employers self-register and are then verified', async () => {
+  it('explains that the Hiriza team creates company logins and companies are then verified', async () => {
     const html = await renderApp('/professional-access');
-    expect(html).toContain('Create a work account');
+    expect(html).toMatch(/created by the Hiriza team/i);
     expect(html).toMatch(/verify your business/i);
-    expect(html).toMatch(/Gmail is supported/i);
     expect(html).toMatch(/does not grant company access on its own/i);
+    expect(html).not.toContain('Create a work account');
   });
 
   it('still explains that interviewer logins come from the administrator', async () => {

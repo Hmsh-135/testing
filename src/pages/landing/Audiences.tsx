@@ -25,10 +25,10 @@ export function Audiences() {
           <h2 className="section-title mt-0">Better signals for the people who hire and evaluate.</h2>
           <div className="mt-5 flex flex-wrap items-center gap-3 text-sm text-muted">
             <StatusTag kind="available" />
-            <span>Employers can register and verify their organization now. Interviewer and startup logins are provisioned by the Hiriza team.</span>
+            <span>Company, startup and interviewer logins are created by the Hiriza team. Companies then register and verify their organization.</span>
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-4">
-            <Link to="/get-started?kind=work" className="btn-primary btn-sm">Create a work account</Link>
+            <Link to="/work/login" className="btn-primary btn-sm">Company &amp; interviewer login</Link>
             <Link to="/professional-access" className="link inline-flex items-center text-sm">Learn about professional access</Link>
           </div>
         </div>

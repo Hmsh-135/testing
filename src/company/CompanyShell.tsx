@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthProvider';
 import { Logo } from '../components/Logo';
@@ -230,9 +231,12 @@ export default function CompanyShell() {
               </span>
             </span>
           </div>
-          <button className="btn-secondary btn-sm mt-2 w-full" onClick={() => void signOut()}>
-            Sign out
-          </button>
+          <div className="mt-2 flex items-center gap-2">
+            <ThemeToggle className="hidden lg:inline-grid" />
+            <button className="btn-secondary btn-sm min-w-0 flex-1" onClick={() => void signOut()}>
+              Sign out
+            </button>
+          </div>
           <div className="mt-2.5 flex items-center justify-between px-0.5 text-xs text-muted">
             <Link to="/employer-terms" className="hover:text-brand">Employer terms</Link>
             <Link to="/professional-access" className="hover:text-brand">Help</Link>
@@ -250,10 +254,11 @@ export default function CompanyShell() {
       </a>
       {/* Phone and tablet bar */}
       <div className="sticky top-0 z-40 flex h-14 items-center justify-between gap-2 border-b border-line bg-paper px-4 lg:hidden">
-        <Link to="/" aria-label="Hiriza home">
-          <Logo />
+        <Link to="/" aria-label="Hiriza home" className="min-w-0">
+          <Logo size="sm" />
         </Link>
-        <div className="row">
+        <div className="flex flex-none items-center gap-2">
+          <ThemeToggle />
           <NotificationBell />
           <button
             className="btn-secondary btn-sm"

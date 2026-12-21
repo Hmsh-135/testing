@@ -20,6 +20,7 @@ import {
   initialsOf,
 } from '../components/kit';
 import { fieldErrors } from '../../lib/validation';
+import { LocationFields } from '../../components/LocationFields';
 import {
   companyVerificationProfileSchema,
   organizationProfileSchema,
@@ -511,19 +512,21 @@ export default function CompanyProfile() {
                   <FormRow label="Address line 2" htmlFor="o-reg2">
                     <input id="o-reg2" className="input" value={form.regLine2} onChange={(e) => set('regLine2', e.target.value)} />
                   </FormRow>
-                  <FormRow label="Registered city" htmlFor="o-regcity" required>
-                    <input id="o-regcity" className="input" value={form.regCity} onChange={(e) => set('regCity', e.target.value)} />
-                  </FormRow>
-                  <FormRow label="Registered state" htmlFor="o-regstate" required>
-                    <input id="o-regstate" className="input" value={form.regState} onChange={(e) => set('regState', e.target.value)} />
-                  </FormRow>
                   <FormRow label="Registered postal code" htmlFor="o-regpostal" required>
-                    <input id="o-regpostal" className="input" value={form.regPostal} onChange={(e) => set('regPostal', e.target.value)} />
-                  </FormRow>
-                  <FormRow label="Country" htmlFor="o-regcountry">
-                    <input id="o-regcountry" className="input" value={form.regCountry} onChange={(e) => set('regCountry', e.target.value)} />
+                    <input id="o-regpostal" className="input" inputMode="text" autoComplete="postal-code" value={form.regPostal} onChange={(e) => set('regPostal', e.target.value)} />
                   </FormRow>
                 </FormGrid>
+                <div className="mt-4">
+                  <LocationFields
+                    idPrefix="o-reg"
+                    cityLabel="Registered city"
+                    value={{ country: form.regCountry, state: form.regState, city: form.regCity }}
+                    required={{ country: true, state: true, city: true }}
+                    errors={{ country: errors.regCountry, state: errors.registeredState ?? errors.regState, city: errors.registeredCity ?? errors.regCity }}
+                    disabled={readOnly}
+                    onChange={(v) => setForm((f) => ({ ...f, regCountry: v.country, regState: v.state, regCity: v.city }))}
+                  />
+                </div>
               </fieldset>
             </Card>
 
@@ -711,22 +714,12 @@ function Locations({
 
       {!readOnly && (
         <Form onSubmit={() => void add()} className="mt-6">
-          <FormGrid>
-            <FormRow label="City" htmlFor="l-city" required>
-              <input id="l-city" className="input" value={city} onChange={(e) => setCity(e.target.value)} />
-            </FormRow>
-            <FormRow label="State or region" htmlFor="l-region">
-              <input id="l-region" className="input" value={region} onChange={(e) => setRegion(e.target.value)} />
-            </FormRow>
-            <FormRow label="Country" htmlFor="l-country" required>
-              <input
-                id="l-country"
-                className="input"
-                value={country}
-                onChange={(e) => setCountry(e.target.value)}
-              />
-            </FormRow>
-          </FormGrid>
+          <LocationFields
+            idPrefix="l"
+            value={{ country, state: region, city }}
+            required={{ country: true, city: true }}
+            onChange={(v) => { setCountry(v.country); setRegion(v.state); setCity(v.city); }}
+          />
           <label className="row cursor-pointer text-sm">
             <input type="checkbox" checked={isHq} onChange={(e) => setIsHq(e.target.checked)} />
             This is our head office

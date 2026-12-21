@@ -81,3 +81,50 @@ There are no scroll-fade reveals (content is always visible), no glows behind th
 - Pages: they arrive over 0.45s with a short upward move and a blur that clears.
 - Smooth scrolling now runs on every page, including the auth pages and both workspaces, not only the landing page. Dialogs keep their own native scrolling.
 - With reduced motion turned on, all of the above is switched off.
+
+## Update 2026-12-19: Android layout fixes and an admin-managed track catalogue
+
+- **Message strip:** the calligraphy line from HIRIZA_CATALOGUE_AND_BRAND_COPY_FIX.md, "Engineering tomorrow, one idea at a time.", is kept as delivered.
+- **"How it works" on phones and tablets (960px and narrower):** the six separate cards are now one card containing a connected timeline. Each step has an icon marker, a connecting line, its status and its text. The desktop pinned board is unchanged.
+- **Career tracks:** no tracks or skills are hardcoded any more (`src/config/tracks.ts` was removed). The landing gallery shows only rows in `public.career_tracks` that are both `is_active` and `is_admin_configured` (migration 0037).
+  - When no tracks are active, or the backend is unreachable, the section shows a short notice instead of cards.
+  - The FAQ answer no longer lists track names.
+- **Admin > Career tracks (`/admin/career-tracks`):** administrators can add, edit, activate, deactivate, publish or remove from the website, reorder and delete tracks and their skills.
+  - "Publish" sets `is_admin_configured` (and `is_active`); "Remove from website" clears `is_admin_configured` only, so the track stays selectable in the app.
+  - Saving uses an optimistic lock: if another admin changed the track in the meantime, the save is refused and the list reloads.
+  - Deleting a track that profiles, assessments or jobs use is refused, and the admin is told to deactivate it instead.
+- **Migration `0038_career_track_catalogue_admin.sql`** (runs after 0037): validates and normalises every write (name, description, slug, up to 24 skills of at most 60 characters each), makes slugs immutable, and writes an audit-log entry for each create, change and delete. RLS is unchanged: anyone can read active tracks, and only admins can write. The audit entries include `is_admin_configured`. SQL test `28_career_track_catalogue_tests.sql` covers all of this, including that seed rows start unpublished and that publishing is audited.
+  - The rows seeded in 0001 stay in the database, unpublished, until an admin reviews and publishes them.
+- **Login and registration on Android:**
+  - Removed `body { min-width: 320px }`, which caused sideways scrolling when Android's text-size zoom narrows the page, and added `overflow-x: clip`.
+  - Heights use `100dvh` with a `100vh` fallback.
+  - On screens under 480px, the top bar is a single row: an icon-only back button plus the switch button.
+  - The account-type tiles stack. Their sliding plate is now positioned with CSS from the selected index, so it can no longer drift out of line while fonts load or the screen rotates.
+  - Short landscape screens let the side panel scroll instead of clipping it.
+- **Test harness:** `00_supabase_stubs.sql` now creates the `extensions` schema that migration 0035 needs.
+
+## Update 2026-12-19 (b): the journey is a visual route
+
+- **Wide screens:** the tilted tile board has been replaced by a winding road (SVG) with six milestones. The section is still pinned, so scrolling moves through the stages.
+  - A location pin travels along the road to the current milestone (eased, 0.4–1.1s), and the road fills in with the brand gradient behind it, with the lane markings turning white on the filled part.
+  - Completed milestones show a green check, the active one has a gradient fill and a soft pulse, and upcoming ones are muted.
+  - Labels read "Stage N", the title and Done / You are here / Next. Clicking a milestone or a stage title on the left scrolls to that stage.
+- **Phones, tablets and reduced motion:** the same stages sit on one continuous vertical road inside a single card. The road fills down to the stage nearest the middle of the screen, and tapping a stage title brings it to the middle. There are no separate blocks, and no sideways scrolling at 320–412px.
+- **Unchanged:** each stage's title, status tag and text are the same and always present in the page. The stage titles on the left are buttons, so the journey can be operated from the keyboard.
+
+## Update 2026-12-19 (c): fixed lag in the journey map section
+
+- **Cause:** the reading-progress bar under the header wrote a CSS variable (`--page-progress`) to `<html>` on every scroll frame. Every element inherits a custom property set on the root, so the whole page was restyled each frame. Big sections with many elements, such as the journey map and the track gallery, suffered most.
+- **Main fix:** the bar now updates its own transform only.
+- **Also changed:**
+  - `useScrollProgress` gained `writeVar: false`, used by the journey because its CSS never reads `--p`, and `target`, used by the gallery so the variable lands only on the card row.
+  - The map's travelling pin moves with `transform` instead of `left`/`top`, so it no longer triggers layout, and it repositions itself when the map is resized.
+  - The road's SVG `drop-shadow` filter was replaced by a plain faint stroke.
+  - The map has `contain: layout style`.
+  - The vertical-road measuring is skipped on desktop.
+- **Measured** in headless Chrome over the same scroll through the journey section: style-recalculation time dropped from 3.7s to 0.3s, layouts from 441 to 69, and main-thread task time from 6.3s to 2.4s. The track gallery dropped from 2.3s to 0.25s of style recalculation.
+
+## Update 2026-12-21: back to the 3D board
+- The visual route from update (b) is replaced by the 3D tile board described above. The lag fix from update (c) is kept.
+- Phones, tablets and reduced motion now show the board too, with a detail card under it, instead of a plain list. Details are in `HIRIZA_RELEASE_NOTES_2026-12-19.md`, section 8.
+

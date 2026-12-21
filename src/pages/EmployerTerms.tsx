@@ -19,7 +19,7 @@ export default function EmployerTerms() {
           <section><h2 className="font-semibold">No guarantee of hiring outcomes</h2><p>HIRIZA does not guarantee that a vacancy will receive applications or that a company will hire a particular candidate.</p></section>
         </div>
         <p className="mt-8 text-sm text-muted">This draft is not legal advice and must be reviewed by an Indian legal professional before production use.</p>
-        <Link className="btn-secondary btn-sm mt-5 inline-flex" to="/get-started?kind=work">Back to company registration</Link>
+        <Link className="btn-secondary btn-sm mt-5 inline-flex" to="/company/onboarding">Back to company registration</Link>
       </PageShell>
     </>
   );

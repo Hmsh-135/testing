@@ -9,7 +9,11 @@ describe('Hiriza release structure', () => {
   it('uses the Vite source entry declared in the HTML shell', () => {
     expect(read('index.html')).toContain('/src/main.tsx');
     expect(existsSync(resolve(root, 'src/main.tsx'))).toBe(true);
-    expect(existsSync(resolve(root, 'public/favicon.svg'))).toBe(true);
+    for (const f of ['public/favicon.ico', 'public/apple-touch-icon.png', 'public/site.webmanifest', 'public/brand/hiriza-mark.png',
+      'public/brand/hiriza-wordmark-light.png', 'public/brand/hiriza-wordmark-dark.png', 'public/brand/hiriza-logo-light.png', 'public/brand/hiriza-logo-dark.png']) {
+      expect(existsSync(resolve(root, f)), f).toBe(true);
+    }
+    expect(read('index.html')).toContain('/site.webmanifest');
   });
   it('keeps the product name and current positioning', () => {
     expect(read('index.html')).toMatch(/<title>Hiriza/);
@@ -20,6 +24,9 @@ describe('Hiriza release structure', () => {
     expect(hero).toContain('Get Hired.');
     expect(hero).toContain('Sample result, for illustration');
     expect(read('src/components/SiteFooter.tsx')).toContain('Build Careers. Power Ventures.');
+    // Contact details shown in the footer.
+    expect(read('src/components/SiteFooter.tsx')).toContain('+91 63530 79269');
+    expect(read('src/components/SiteFooter.tsx')).toContain('hiriza.services@gmail.com');
   });
   it('self-hosts the Inter typeface so every device matches the design', () => {
     const css = read('src/index.css');
@@ -30,9 +37,23 @@ describe('Hiriza release structure', () => {
     expect(css).toContain('--font-display: "Inter"');
     expect(read('index.html')).not.toContain('fonts.googleapis.com');
   });
-  it('keeps the five supported career tracks', () => {
-    const tracks = read('src/config/tracks.ts');
-    for (const name of ['AI/ML Engineer', 'Software Development Engineer', 'Data Science', 'VLSI Engineer', 'Cybersecurity Engineer']) expect(tracks).toContain(name);
+  it('never writes per-frame scroll values to <html> or to large section roots', () => {
+    // A custom property on the root restyles the whole page on every scroll frame.
+    expect(read('src/components/ScrollProgress.tsx')).not.toContain('documentElement.style');
+    expect(read('src/pages/landing/HowItWorks.tsx')).toContain('writeVar: false');
+    expect(read('src/pages/landing/CareerTracks.tsx')).toContain('target: row');
+    expect(read('src/index.css')).not.toMatch(/filter:\s*drop-shadow[^;]*;[^}]*}\s*\.route/);
+  });
+  it('keeps career tracks and skills in the admin catalogue, not in landing source', () => {
+    expect(existsSync(resolve(root, 'src/config/tracks.ts'))).toBe(false);
+    for (const f of ['CareerTracks.tsx', 'Faq.tsx', 'HowItWorks.tsx']) {
+      const src = read(`src/pages/landing/${f}`);
+      for (const name of ['AI/ML Engineer', 'Software Development Engineer', 'Data Science', 'VLSI Engineer', 'Cybersecurity Engineer', 'Verilog']) {
+        expect(src).not.toContain(name);
+      }
+    }
+    expect(read('src/pages/landing/CareerTracks.tsx')).toContain('getActiveCareerTrackCatalog');
+    expect(read('supabase/migrations/0038_career_track_catalogue_admin.sql')).toContain('career_track.updated');
   });
   it('ships reduced-motion support and route animations, without scroll-triggered fades', () => {
     const css = read('src/index.css');

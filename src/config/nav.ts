@@ -27,6 +27,7 @@ export const ADMIN_NAV: NavItem[] = [
   { to: '/admin/companies', label: 'Companies' },
   { to: '/admin/jobs', label: 'Job moderation' },
   { to: '/admin/settings', label: 'Settings' },
+  { to: '/admin/career-tracks', label: 'Career tracks' },
   { to: '/admin/question-bank', label: 'Question bank' },
   { to: '/admin/api-keys', label: 'API keys' },
   { to: '/admin/ai-interviews', label: 'AI interviews' },

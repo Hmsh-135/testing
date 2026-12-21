@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { TRACKS } from './config/tracks';
 
 // Load the application only after clearing Vite's Supabase variables. This uses
 // the real configuration resolver and keeps this no-backend suite independent
@@ -41,12 +40,13 @@ describe('landing page content rules', () => {
     expect(html).toContain('Power Ventures.');
     expect(html).not.toContain('Grow Skills');
   });
-  it('shows exactly the five initial tracks', () => {
+  it('does not render a hardcoded career-track catalogue', () => {
     const html = render('/');
-    expect(TRACKS.map((t) => t.name)).toEqual([
-      'AI/ML Engineer', 'Software Development Engineer', 'Data Science', 'VLSI Engineer', 'Cybersecurity Engineer',
-    ]);
-    for (const t of TRACKS) expect(html).toContain(t.name);
+    expect(html).toContain('Career tracks and skills currently offered by Hiriza.');
+    expect(html).not.toContain('AI/ML Engineer');
+    expect(html).not.toContain('Cybersecurity Engineer');
+    expect(html).not.toContain('VLSI Engineer');
+    expect(html).toContain('Career tracks appear here once the platform is connected.');
     expect(html).not.toMatch(/UI\/UX/i);
   });
   it('has no course features or fabricated claims', () => {

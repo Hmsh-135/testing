@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Field, Notice } from '../../components/ui';
+import { LocationFields } from '../../components/LocationFields';
+import { EMPTY_LOCATION, formatLocation, parseLocation, type LocationValue } from '../../lib/locations';
 import { useAuth } from '../../auth/AuthProvider';
 import { supabase } from '../../lib/supabase';
 import { getActiveCareerTracks } from '../../lib/referenceData';
@@ -37,6 +39,7 @@ export default function StudentProfile() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [form, setForm] = useState<Form>(EMPTY_FORM);
+  const [loc, setLoc] = useState<LocationValue>(EMPTY_LOCATION);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -85,6 +88,7 @@ export default function StudentProfile() {
         careerTrackId: p?.career_track_id ?? '', location: p?.location ?? '', bio: p?.bio ?? '',
         githubUrl: p?.github_url ?? '', linkedinUrl: p?.linkedin_url ?? '', portfolioUrl: p?.portfolio_url ?? '',
       });
+      setLoc(parseLocation(p?.location ?? ''));
       setResumePath(p?.resume_path ?? null);
       setTracks(trackRows);
       setSkills((sk.data ?? []) as Skill[]);
@@ -179,9 +183,15 @@ export default function StudentProfile() {
                 <Field label="Full name" htmlFor="fullName" error={errors.fullName}>
                   <input id="fullName" className="input" autoComplete="name" value={form.fullName} onChange={set('fullName')} />
                 </Field>
-                <Field label="Location" htmlFor="location" error={errors.location} hint="City or region. Optional.">
-                  <input id="location" className="input" value={form.location} onChange={set('location')} />
-                </Field>
+                <fieldset className="min-w-0 sm:col-span-2">
+                  <legend className="mb-2 text-sm font-semibold text-ink">Where you are based <span className="font-normal text-muted">(optional)</span></legend>
+                  <LocationFields
+                    idPrefix="location"
+                    value={loc}
+                    errors={errors.location ? { city: errors.location } : undefined}
+                    onChange={(next) => { setLoc(next); setForm((f) => ({ ...f, location: formatLocation(next) })); }}
+                  />
+                </fieldset>
                 <Field label="College or institution" htmlFor="college" error={errors.college}>
                   <input id="college" className="input" value={form.college} onChange={set('college')} />
                 </Field>

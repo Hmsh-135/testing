@@ -554,7 +554,7 @@ function InviteDialog({
     <Dialog
       open={open}
       title="Invite someone to your team"
-      description="They sign up with a company account using this email address, then accept the invitation."
+      description="They sign in with a Hiriza company login for this email address, then accept the invitation. If they do not have one yet, ask the Hiriza team to create it."
       onClose={onClose}
       footer={
         <>

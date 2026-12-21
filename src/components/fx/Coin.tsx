@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { LogoGlyph } from '../Logo';
 
 /**
  * The Hiriza "H" as a solid 3D token: two faces and a stacked rim give it real
@@ -20,9 +21,5 @@ export function Coin({ size = 96, className = '', style }: { size?: number; clas
 }
 
 function CoinMark() {
-  return (
-    <svg viewBox="0 0 64 64" width="56%" height="56%">
-      <path d="M18 14h9v14h10V14h9v36h-9V36H27v14h-9z" fill="#fff" />
-    </svg>
-  );
+  return <LogoGlyph className="coin-glyph" />;
 }
